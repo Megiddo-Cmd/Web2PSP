@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate per-project PSP-to-web-key mappings and emit a C input profile."""
 import argparse
+import copy
 import json
 from pathlib import Path
 
@@ -17,6 +18,25 @@ SEMANTICS = {
     'page_down':'INPUT_KEY_PAGE_DOWN', 'start':'INPUT_KEY_START', 'select':'INPUT_KEY_SELECT',
 }
 DIRECTIONS = ('up','down','left','right')
+DEFAULT_CONFIG = {
+    'analog_deadzone': 18,
+    'pointer_click': 'cross',
+    'analog': {'up':'ArrowUp','down':'ArrowDown','left':'ArrowLeft','right':'ArrowRight'},
+    'bindings': [
+        {'button':'cross','key':'z','semantic':'action'},
+        {'button':'circle','key':'x','semantic':'cancel'},
+        {'button':'square','key':'a','semantic':'none'},
+        {'button':'triangle','key':'s','semantic':'none'},
+        {'button':'up','key':'ArrowUp','semantic':'up'},
+        {'button':'down','key':'ArrowDown','semantic':'down'},
+        {'button':'left','key':'ArrowLeft','semantic':'left'},
+        {'button':'right','key':'ArrowRight','semantic':'right'},
+        {'button':'l','key':'q','semantic':'page_up'},
+        {'button':'r','key':'e','semantic':'page_down'},
+        {'button':'start','key':'Enter','semantic':'menu'},
+        {'button':'select','key':'Tab','semantic':'select'},
+    ],
+}
 
 def validate_web_key(value, where):
     if not isinstance(value, str) or not value:
@@ -26,8 +46,8 @@ def validate_web_key(value, where):
         raise ValueError(f'{where} must be at most 15 UTF-8 bytes and contain no control characters')
     return value
 
-def parse_config(path: Path) -> dict:
-    data=json.loads(path.read_text(encoding='utf-8'))
+def parse_config(path=None):
+    data=copy.deepcopy(DEFAULT_CONFIG) if path is None else json.loads(Path(path).read_text(encoding='utf-8'))
     if not isinstance(data,dict) or set(data)!={'analog_deadzone','pointer_click','analog','bindings'}:
         raise ValueError('top-level fields must be analog_deadzone, pointer_click, analog, bindings')
     dz=data['analog_deadzone']
@@ -76,9 +96,14 @@ def render_header(data: dict) -> str:
     return '\n'.join(lines)
 
 def main() -> None:
-    ap=argparse.ArgumentParser();ap.add_argument('--project-input',type=Path,required=True);ap.add_argument('--example',type=Path,required=True);ap.add_argument('--out',type=Path,required=True);a=ap.parse_args()
-    source=a.project_input if a.project_input.is_file() else a.example
+    ap=argparse.ArgumentParser()
+    ap.add_argument('--project-input',type=Path,required=True)
+    ap.add_argument('--out',type=Path,required=True)
+    a=ap.parse_args()
+    source=a.project_input if a.project_input.is_file() else None
     try:data=parse_config(source)
     except (OSError,UnicodeError,json.JSONDecodeError,ValueError) as e:raise SystemExit(f'Invalid input configuration {source}: {e}')
-    a.out.write_text(render_header(data),encoding='ascii');print(f'Input profile: {source}')
+    a.out.write_text(render_header(data),encoding='ascii')
+    print(f'Input profile: {source if source else "built-in defaults"}')
+
 if __name__=='__main__':main()

@@ -3,6 +3,16 @@ var greeting = Web2PSP.readText("assets/greeting.txt");
 console.log(greeting, "bytes:", Web2PSP.assetSize("assets/greeting.txt"));
 
 var inputMapper = Web2PSP.createInputMapper({ cross: "jump", circle: "cancel" });
+var inputModes = {
+  selection: { cross: "select", circle: "back", up: "previous", down: "next" },
+  play: { cross: "jump", circle: "attack", left: "moveLeft", right: "moveRight" }
+};
+function setInputScene(sceneName) {
+  var mapping = inputModes[sceneName];
+  if (!mapping) throw new Error("Unknown input scene: " + sceneName);
+  Web2PSP.convertInput(inputMapper, mapping);
+}
+setInputScene("selection"); // call setInputScene("play") when gameplay starts
 inputMapper.on("down", function (event) {
   console.log("PSP action down:", event.action, "button:", event.button);
 });

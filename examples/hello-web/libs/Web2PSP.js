@@ -6,6 +6,9 @@
     select: 1, start: 1, up: 1, right: 1, down: 1, left: 1,
     l: 1, r: 1, triangle: 1, circle: 1, cross: 1, square: 1
   };
+  function isButton(name) {
+    return Object.prototype.hasOwnProperty.call(buttonNames, name);
+  }
   var instances = [];
   var bridgeInstalled = false;
 
@@ -64,7 +67,7 @@
 
   InputMapper.prototype._handleDown = function (event) {
     var button = event && event.buttonName;
-    if (this._destroyed || !buttonNames[button] || this._physical[button]) return;
+    if (this._destroyed || !isButton(button) || this._physical[button]) return;
     this._physical[button] = true;
     if (typeof this._bindings[button] !== "undefined") {
       this._active[button] = this._bindings[button];
@@ -74,7 +77,7 @@
 
   InputMapper.prototype._handleUp = function (event) {
     var button = event && event.buttonName;
-    if (this._destroyed || !buttonNames[button]) return;
+    if (this._destroyed || !isButton(button)) return;
     this._physical[button] = false;
     this._release(button, event);
   };
@@ -82,7 +85,7 @@
   InputMapper.prototype.bind = function (button, action) {
     if (this._destroyed) throw new Error("InputMapper has been destroyed");
     button = String(button || "").toLowerCase();
-    if (!buttonNames[button]) throw new Error("Unknown PSP button: " + button);
+    if (!isButton(button)) throw new Error("Unknown PSP button: " + button);
     if (action === null || action === "") {
       this._release(button, null);
       delete this._bindings[button];
@@ -104,6 +107,27 @@
 
   InputMapper.prototype.unbind = function (button) {
     return this.bind(button, null);
+  };
+
+  InputMapper.prototype.convertInput = function (mapping) {
+    if (this._destroyed) throw new Error("InputMapper has been destroyed");
+    if (!mapping || typeof mapping !== "object") throw new TypeError("mapping must be an object of PSP button names to action names");
+    var next = {};
+    for (var name in mapping) {
+      if (!Object.prototype.hasOwnProperty.call(mapping, name)) continue;
+      var button = String(name).toLowerCase();
+      var action = mapping[name];
+      if (!isButton(button)) throw new Error("Unknown PSP button: " + button);
+      if (action === null || action === "") continue;
+      if (typeof action !== "string") throw new TypeError("action must be a string, empty string, or null");
+      next[button] = action;
+    }
+    for (var buttonName in buttonNames) {
+      if (!Object.prototype.hasOwnProperty.call(buttonNames, buttonName)) continue;
+      if (Object.prototype.hasOwnProperty.call(next, buttonName)) this.bind(buttonName, next[buttonName]);
+      else this.unbind(buttonName);
+    }
+    return this;
   };
 
   InputMapper.prototype.on = function (type, callback) {
@@ -144,4 +168,8 @@
 
   api.InputMapper = InputMapper;
   api.createInputMapper = function (bindings) { return new InputMapper(bindings); };
+  api.convertInput = function (mapper, mapping) {
+    if (!(mapper instanceof InputMapper)) throw new TypeError("first argument must be an InputMapper");
+    return mapper.convertInput(mapping);
+  };
 }(this));

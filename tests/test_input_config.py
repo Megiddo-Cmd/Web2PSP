@@ -7,8 +7,8 @@ ROOT=Path(__file__).parents[1]
 SPEC=importlib.util.spec_from_file_location('input_config',ROOT/'scripts/input_config.py')
 MODULE=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(MODULE)
 class InputConfigTests(unittest.TestCase):
-    def test_example_covers_all_controls_and_emits_literal_keys(self):
-        data=MODULE.parse_config(ROOT/'input.json.example')
+    def test_builtin_defaults_cover_all_controls_and_emit_literal_keys(self):
+        data=MODULE.parse_config()
         self.assertEqual({x['button'] for x in data['bindings']},{'cross','circle','square','triangle','up','down','left','right','l','r','start','select'})
         text=MODULE.render_header(data)
         self.assertIn('PSP_CTRL_SQUARE',text);self.assertIn('PSP_CTRL_TRIANGLE',text)

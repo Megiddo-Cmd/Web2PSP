@@ -1,8 +1,16 @@
-# Build and Python artifacts
+# Generated output and build artifacts
 output/
+build/
+dist/
 __pycache__/
 *.py[cod]
 *.o
+*.pbp
+*.PBP
+*.elf
+*.ELF
+*.prx
+*.PRX
 
-# Bunny game example intentionally omitted from this public repository
+# Bunny example intentionally omitted from this public repository
 examples/bunny/

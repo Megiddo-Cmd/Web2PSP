@@ -19,7 +19,7 @@ echo "Build work directory: $BUILD"
 python3 "$ROOT/scripts/bundle_project.py" "$PROJECT" --archive "$BUILD/project.bundle.zip" --assembly "$BUILD/project_bundle.S"
 python3 "$ROOT/scripts/font_pack.py" "$PROJECT/index.html" --font "$FONT" --out-dir "$BUILD"
 python3 "$ROOT/scripts/save_id.py" "$PROJECT" --header "$BUILD/project_data.h"
-python3 "$ROOT/scripts/input_config.py" --project-input "$PROJECT/input.json" --example "$ROOT/input.json.example" --out "$BUILD/input_profile.h"
+python3 "$ROOT/scripts/input_config.py" --project-input "$PROJECT/input.json" --out "$BUILD/input_profile.h"
 for f in main.c html.c html.h layout.c layout.h render.c render.h graphics.c graphics.h canvas2d.c canvas2d.h canvas_text.c canvas_text.h input.c input.h audio.c audio.h audio_codecs.c audio_codecs.h storage.c storage.h bundle_fs.c project_bundle.h page_loader.c page_loader.h js_runtime.c js_runtime.h Makefile; do cp "$ROOT/src/runtime/$f" "$BUILD/$f"; done
 mkdir -p "$BUILD/third_party/audio"
 for f in minimp3.h stb_vorbis.c; do cp "$ROOT/third_party/audio/$f" "$BUILD/third_party/audio/$f"; done
