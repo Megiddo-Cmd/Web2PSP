@@ -2,6 +2,12 @@
 output/
 build/
 dist/
+**/node_modules/
+**/.next/
+**/.vercel/
+*.tsbuildinfo
+website/.env*
+!website/.env.example
 __pycache__/
 *.py[cod]
 *.o

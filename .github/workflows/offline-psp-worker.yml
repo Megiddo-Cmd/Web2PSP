@@ -1,0 +1,34 @@
+name: Offline PSP build worker
+
+on:
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web2psp-offline-build-queue
+  cancel-in-progress: false
+
+jobs:
+  build-one:
+    if: github.repository == 'Megiddo-Cmd/Web2PSP' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout trusted worker source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Poll private queue and build one submission in isolation
+        env:
+          PORTAL_URL: https://web2psp-porting.vercel.app
+          WORKER_SOURCE: ${{ github.workspace }}
+          RUNNER_TEMP: ${{ runner.temp }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: node worker/run-worker.mjs

@@ -1,0 +1,11 @@
+{
+  "name": "web2psp-trusted-precompiler-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pinned, trusted precompiler tools used by the isolated Web2PSP submission worker.",
+  "dependencies": {
+    "@babel/core": "7.28.5",
+    "@babel/preset-env": "7.28.5",
+    "esbuild": "0.27.3"
+  }
+}

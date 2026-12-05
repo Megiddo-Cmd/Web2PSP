@@ -8,7 +8,7 @@ OFFLINE="${WEB2PSP_OFFLINE:-0}"
 if [[ "$OFFLINE" == 1 ]]; then
   python3 "$ROOT/scripts/check_offline_project.py" "$PROJECT"
 fi
-OUT_ROOT="$ROOT/output"; mkdir -p "$OUT_ROOT"
+OUT_ROOT="${WEB2PSP_OUTPUT_ROOT:-$ROOT/output}"; mkdir -p "$OUT_ROOT"
 RESOURCE_DIR="$(python3 "$ROOT/scripts/resource_dir.py" "$PROJECT" "$OUT_ROOT")"
 python3 "$ROOT/scripts/analyze.py" "$PROJECT" --out "$RESOURCE_DIR"
 command -v psp-gcc >/dev/null 2>&1 && command -v psp-config >/dev/null 2>&1 && command -v make >/dev/null 2>&1 || { echo "ERROR: PSPDEV/PSPSDK is required for the EBOOT build." >&2; exit 2; }
@@ -43,6 +43,10 @@ make -C "$BUILD" clean all
 [[ -f "$BUILD/EBOOT.PBP" ]] || { echo "ERROR: PSPSDK make did not produce EBOOT.PBP" >&2; exit 1; }
 cp "$BUILD/EBOOT.PBP" "$RESOURCE_DIR/EBOOT.PBP"
 sha256sum "$RESOURCE_DIR/EBOOT.PBP" > "$RESOURCE_DIR/EBOOT.PBP.sha256"
+if [[ -n "${WEB2PSP_EBOOT_OUTPUT:-}" ]]; then
+  mkdir -p "$(dirname -- "$WEB2PSP_EBOOT_OUTPUT")"
+  cp "$RESOURCE_DIR/EBOOT.PBP" "$WEB2PSP_EBOOT_OUTPUT"
+fi
 {
   echo 'Web2PSP Phase 1 PSP HTML/Canvas subset build: PASS'
   echo "Project: $PROJECT"

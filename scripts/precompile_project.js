@@ -12,16 +12,17 @@ function fail(message) {
 const project = path.resolve(process.argv[2] || '');
 const output = path.resolve(process.argv[3] || '');
 const includeServer = process.argv[4] === 'yes';
+const toolRoot = path.resolve(process.env.WEB2PSP_PRECOMPILER_MODULES || path.join(project, 'node_modules'));
 if (!process.argv[2] || !process.argv[3] || !fs.existsSync(path.join(project, 'index.html'))) {
   fail('Usage: precompile_project.js PROJECT_DIR OUTPUT_DIR [yes|no]');
 }
 let esbuild, babel, presetEnv;
 try {
-  esbuild = require(path.join(project, 'node_modules', 'esbuild'));
-  babel = require(path.join(project, 'node_modules', '@babel', 'core'));
-  presetEnv = require(path.join(project, 'node_modules', '@babel', 'preset-env'));
+  esbuild = require(path.join(toolRoot, 'esbuild'));
+  babel = require(path.join(toolRoot, '@babel', 'core'));
+  presetEnv = require(path.join(toolRoot, '@babel', 'preset-env'));
 } catch (error) {
-  fail('A project with node_modules must install esbuild, @babel/core, and @babel/preset-env. Run npm install --save-dev esbuild @babel/core @babel/preset-env in the project root. (' + error.message + ')');
+  fail('Trusted build tools are unavailable. For a local build without WEB2PSP_PRECOMPILER_MODULES, install esbuild, @babel/core, and @babel/preset-env in the project root. (' + error.message + ')');
 }
 
 const excluded = new Set(['.git', 'node_modules', 'output', '.venv', 'venv', '__pycache__']);
@@ -98,6 +99,7 @@ async function main() {
           const bundled = built.outputFiles[0].text;
           const transformed = babel.transformSync(bundled, {
             filename: path.basename(source),
+            babelrc: false, configFile: false,
             presets: [[presetEnv, { targets: { ie: '11' }, modules: false }]],
             sourceType: 'script', comments: true, compact: false
           });
@@ -120,6 +122,7 @@ async function main() {
         }
         const transformed = babel.transformSync(body, {
           filename: file.rel + '.inline.js',
+          babelrc: false, configFile: false,
           presets: [[presetEnv, { targets: { ie: '11' }, modules: false }]],
           sourceType: 'script', comments: true, compact: false
         });
