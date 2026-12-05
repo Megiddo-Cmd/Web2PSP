@@ -1,0 +1,24 @@
+{
+  "analog_deadzone": 18,
+  "pointer_click": "cross",
+  "analog": {
+    "up": "ArrowUp",
+    "down": "ArrowDown",
+    "left": "ArrowLeft",
+    "right": "ArrowRight"
+  },
+  "bindings": [
+    { "button": "cross",    "key": "z",         "semantic": "action" },
+    { "button": "circle",   "key": "x",         "semantic": "cancel" },
+    { "button": "square",   "key": "a",         "semantic": "none" },
+    { "button": "triangle", "key": "s",         "semantic": "none" },
+    { "button": "up",       "key": "ArrowUp",   "semantic": "up" },
+    { "button": "down",     "key": "ArrowDown", "semantic": "down" },
+    { "button": "left",     "key": "ArrowLeft", "semantic": "left" },
+    { "button": "right",    "key": "ArrowRight","semantic": "right" },
+    { "button": "l",        "key": "q",         "semantic": "page_up" },
+    { "button": "r",        "key": "e",         "semantic": "page_down" },
+    { "button": "start",    "key": "Enter",     "semantic": "menu" },
+    { "button": "select",   "key": "Tab",       "semantic": "select" }
+  ]
+}

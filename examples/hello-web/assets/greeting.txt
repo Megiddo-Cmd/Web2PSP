@@ -1,0 +1,1 @@
+Web2PSP project assets are available to JavaScript.

@@ -1,0 +1,8 @@
+# Build and Python artifacts
+output/
+__pycache__/
+*.py[cod]
+*.o
+
+# Bunny game example intentionally omitted from this public repository
+examples/bunny/

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>Web2PSP 한국어 렌더링</title>
+<link rel="stylesheet" href="styles/game.css">
+<script src="libs/Web2PSP.js"></script>
+<script src="scripts/game.js"></script>
+<style>body { color:#202830; font-size:18px; } #center { text-align:center; }</style>
+</head>
+<body>
+<canvas id="game" width="480" height="272"></canvas>
+<h1 style="color:#174a7e">한국어 HTML 텍스트</h1>
+<p style="margin:6px; padding:2px">Web2PSP Phase 1은 <strong>UTF-8 한글</strong> 문장을 PSP 화면 너비에 맞춰 자동으로 줄바꿈합니다. 긴 문장도 480×272 화면 안에서 읽기 편하도록 배치하고, 방향키 위아래로 페이지를 스크롤할 수 있습니다.</p>
+<p class="blue">이 문장은 파란색 굵은 글씨로 표시됩니다.</p>
+<p>이모지: 😀 😎 ❤️ 👍🏽 🇰🇷 👨‍👩‍👧</p>
+<p>HTML 기본 요소 지원 예시:</p>
+<ul><li>제목과 문단</li><li>줄바꿈<br>한 문단 안의 두 번째 줄</li><li><a href="#info">링크 스타일 텍스트</a></li></ul>
+<h2>긴 글 자동 줄바꿈 시험</h2>
+<p>한글 글리프는 빌드 시 지정한 Unicode TTF/OTF 폰트에서 만들어진 문자 아틀라스를 사용합니다. 페이지에서 사용되는 문자를 미리 포함하므로, 프로젝트 HTML을 수정한 뒤에는 다시 빌드해야 합니다. 지정 폰트에 없는 문자는 물음표 글리프로 대체됩니다. 이 문장을 여러 번 반복합니다. 한글 렌더링과 자동 줄바꿈, 위아래 스크롤 동작을 PPSSPP에서 확인하세요. 이 문장을 여러 번 반복합니다. 한글 렌더링과 자동 줄바꿈, 위아래 스크롤 동작을 PPSSPP에서 확인하세요.</p>
+<p id="center" style="color:#b04422">가운데 정렬된 마지막 문단</p>
+</body></html>
