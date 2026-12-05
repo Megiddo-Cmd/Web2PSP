@@ -1,7 +1,7 @@
 import { del } from '@vercel/blob';
 import { verifyWorkerRequest } from '../../../../lib/worker-auth.js';
 import { json, parseSmallJson, validSubmissionId } from '../../../../lib/http.js';
-import { queuePath, readJson, saveJson, submissionPath } from '../../../../lib/storage.js';
+import { queuePath, readJson, releaseQueueSlot, saveJson, submissionPath } from '../../../../lib/storage.js';
 
 export const dynamic = 'force-dynamic';
 const FAILURE_CODES = new Set(['invalid_zip', 'offline_unsupported', 'build_failed', 'worker_unavailable']);
@@ -25,6 +25,7 @@ export async function POST(request) {
     delete metadata.leaseExpiresAt;
     await saveJson(path, metadata, 7);
     await del(queuePath(body.id));
+    await releaseQueueSlot(body.id);
     return json({ ok: true });
   } catch {
     return json({ error: 'job failure could not be recorded' }, 503);

@@ -1,7 +1,7 @@
 import { del } from '@vercel/blob';
 import { verifyWorkerRequest } from '../../../../lib/worker-auth.js';
 import { json, parseSmallJson } from '../../../../lib/http.js';
-import { blobHead, createWorkerUrls, listBlobs, MAX_UPLOAD_BYTES, queuePath, readJson, saveJson, submissionPath, uploadPath } from '../../../../lib/storage.js';
+import { blobHead, createWorkerUrls, listBlobs, MAX_UPLOAD_BYTES, queuePath, readJson, releaseQueueSlot, saveJson, submissionPath, uploadPath } from '../../../../lib/storage.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +11,7 @@ async function failJob(marker, metadata, code) {
   metadata.completedAt = new Date().toISOString();
   await saveJson(submissionPath(marker.ownerId, marker.id), metadata, 7);
   await del(queuePath(marker.id));
+  await releaseQueueSlot(marker.id);
 }
 
 export async function POST(request) {
@@ -28,6 +29,7 @@ export async function POST(request) {
       if (!metadata || metadata.id !== id || metadata.ownerId !== String(marker.ownerId)) continue;
       if (['completed', 'failed'].includes(metadata.status)) {
         await del(queuePath(id));
+        await releaseQueueSlot(id);
         continue;
       }
       if (metadata.status === 'building' && Date.parse(metadata.leaseExpiresAt || '') > Date.now()) continue;

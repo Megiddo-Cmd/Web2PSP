@@ -84,6 +84,7 @@ H
 "$CC" "$TMP/test_js_runtime.o" "$TMP/js_runtime.o" "$TMP/storage_runtime.o" "$TMP/mock_psp_io.o" "$TMP/graphics.o" "$TMP/graphics3d.o" "$TMP/canvas2d.o" "$TMP/canvas_text.o" "$TMP/bundle_fs.o" "$TMP/page_loader.o" "$TMP/html.o" "$TMP/project_bundle.o" "$TMP/duktape.o" -lm -o "$TMP/test_js_runtime"
 "$TMP/test_js_runtime"
 if command -v node >/dev/null 2>&1; then
+  node --experimental-default-type=module tests/test_reservations.mjs
   WEB2PSP_PRECOMPILER_MODULES="$ROOT/worker/node_modules" node tests/test_precompile_security.cjs
 else
   echo 'Precompiler security tests skipped: Node.js is not installed.'

@@ -1,6 +1,6 @@
 import { readSession } from '../../../../../lib/auth.js';
 import { json, requireSameOrigin, validSubmissionId } from '../../../../../lib/http.js';
-import { blobHead, listBlobs, MAX_UPLOAD_BYTES, queuePath, readJson, saveJson, submissionPath, uploadPath } from '../../../../../lib/storage.js';
+import { blobHead, MAX_UPLOAD_BYTES, queuePath, readJson, reserveQueueSlot, saveJson, submissionPath, uploadPath } from '../../../../../lib/storage.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,11 +25,11 @@ export async function POST(request, context) {
     try { blob = await blobHead(uploadPath(id)); }
     catch { return json({ code: 'upload_missing', error: '아직 ZIP 업로드를 확인할 수 없습니다.' }, 409); }
     if (blob.size < 22 || blob.size > MAX_UPLOAD_BYTES) return json({ code: 'invalid_upload', error: 'ZIP 파일 크기가 허용 범위를 벗어났습니다.' }, 400);
-    const pending = await listBlobs('queue/', 11);
-    if (pending.blobs.length >= 10 || pending.hasMore) return json({ code: 'queue_full', error: '대기열이 가득 찼습니다. ZIP은 저장되어 있으니 나중에 접수 복구를 다시 눌러 주세요.' }, 503);
-
     const now = new Date().toISOString();
+    const reservation = await reserveQueueSlot(id, user.id, now);
+    if (!reservation) return json({ code: 'queue_full', error: '대기열이 가득 찼습니다. ZIP은 저장되어 있으니 나중에 접수 복구를 다시 눌러 주세요.' }, 503);
     metadata.status = 'queued';
+    metadata.queueReservationPath = reservation;
     metadata.uploadedAt = now;
     metadata.expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     await saveJson(path, metadata, 7);

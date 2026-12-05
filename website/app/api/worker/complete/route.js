@@ -1,7 +1,7 @@
 import { del } from '@vercel/blob';
 import { verifyWorkerRequest } from '../../../../lib/worker-auth.js';
 import { json, parseSmallJson, validSubmissionId } from '../../../../lib/http.js';
-import { blobHead, MAX_RESULT_BYTES, queuePath, readJson, resultPath, saveJson, submissionPath } from '../../../../lib/storage.js';
+import { blobHead, MAX_RESULT_BYTES, queuePath, readJson, releaseQueueSlot, resultPath, saveJson, submissionPath } from '../../../../lib/storage.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +28,7 @@ export async function POST(request) {
     delete metadata.leaseExpiresAt;
     await saveJson(path, metadata, 7);
     await del(queuePath(body.id));
+    await releaseQueueSlot(body.id);
     return json({ ok: true });
   } catch {
     return json({ error: 'job completion could not be recorded' }, 503);

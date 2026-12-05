@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readSession } from '../../../lib/auth.js';
 import { json, parseSmallJson, requireSameOrigin } from '../../../lib/http.js';
-import { CONSENT_VERSION, listBlobs, queuePath, readJson, saveJson, submissionPath } from '../../../lib/storage.js';
+import { CONSENT_VERSION, listBlobs, queueAtCapacity, queuePath, readJson, releaseDailySubmission, reserveDailySubmission, saveJson, submissionPath } from '../../../lib/storage.js';
 
 export const dynamic = 'force-dynamic';
-const MAX_PER_DAY = 3;
-const MAX_PENDING = 10;
 const USER_PREFIX = /^users\/\d+\/submissions\/[0-9a-f-]+\.json$/i;
 
 function validHttpsUrl(value) {
@@ -69,21 +67,12 @@ export async function POST(request) {
     return json({ error: '프로젝트 이름·설명 또는 공개 링크 형식을 확인해 주세요.' }, 400);
   }
 
+  const id = randomUUID();
+  const now = new Date().toISOString();
   try {
-    const [own, queue] = await Promise.all([
-      listBlobs(`users/${user.id}/submissions/`, 100),
-      listBlobs('queue/', MAX_PENDING + 1),
-    ]);
-    const paths = own.blobs.map((blob) => blob.pathname).filter((path) => USER_PREFIX.test(path));
-    const prior = (await Promise.all(paths.map((path) => readJson(path).catch(() => null)))).filter(Boolean);
-    const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
-    if (prior.filter((item) => Date.parse(item.createdAt) >= oneDayAgo).length >= MAX_PER_DAY) {
-      return json({ error: '계정당 하루 최대 3건까지 신청할 수 있습니다.' }, 429);
-    }
-    if (queue.blobs.length >= MAX_PENDING || queue.hasMore) return json({ error: '현재 대기열이 가득 찼습니다. 나중에 다시 시도해 주세요.' }, 503);
-
-    const id = randomUUID();
-    const now = new Date().toISOString();
+    if (await queueAtCapacity()) return json({ error: '현재 대기열이 가득 찼습니다. 나중에 다시 시도해 주세요.' }, 503);
+    const reservation = await reserveDailySubmission(user.id, id, now);
+    if (!reservation) return json({ error: '계정당 하루 최대 3건까지 신청할 수 있습니다.' }, 429);
     const metadata = {
       id,
       ownerId: user.id,
@@ -101,7 +90,11 @@ export async function POST(request) {
       resultPath: null,
       failureCode: null,
     };
-    await saveJson(submissionPath(user.id, id), metadata, 7);
+    try { await saveJson(submissionPath(user.id, id), metadata, 7); }
+    catch (error) {
+      await releaseDailySubmission(user.id, id);
+      throw error;
+    }
     return json({ id }, 201);
   } catch {
     return json({ error: '신청 저장 서비스가 일시적으로 사용할 수 없습니다.' }, 503);
