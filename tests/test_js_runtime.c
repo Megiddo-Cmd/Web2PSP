@@ -62,6 +62,7 @@ int main(void) {
             "if (Web2PSP.assetSize('assets/pixel.bin') !== 4) throw new Error('asset size');"
             "Web2PSP.playWav('assets/test.wav');Web2PSP.playTone(440,.05);Web2PSP.playAudio('assets/test.wav');"
             "var canvas=document.getElementById('game');if(canvas.width!==480||canvas.height!==272)throw new Error('fixed Canvas size');var canvasRejected=false;try{canvas.width=320;}catch(e){canvasRejected=true;}if(!canvasRejected)throw new Error('Canvas resize must fail');var canvasHeightRejected=false;try{canvas.height=200;}catch(e){canvasHeightRejected=true;}if(!canvasHeightRejected)throw new Error('Canvas height resize must fail');var screenRejected=false;try{Web2PSP.setScreenSize(240,136);}catch(e){screenRejected=true;}if(!screenRejected)throw new Error('screen resize must fail');canvas.width=480;canvas.height=272;Web2PSP.setScreenSize(480,272);var ctx=canvas.getContext('2d');"
+            "var tex3d=Web2PSP.loadBMP('assets/icon.bmp'),mesh3d={vertices:[-1,-1,2,1,-1,2,0,1,2],uvs:[0,1,1,1,.5,0],indices:[0,1,2],texture:tex3d};Web2PSP.begin3D({fov:60,near:.1,far:100});Web2PSP.drawMesh3D(mesh3d);Web2PSP.drawMesh3D({vertices:mesh3d.vertices,indices:mesh3d.indices},{position:[0,0,2]});"
             "ctx.fillStyle='#ff3300';ctx.fillRect(2,3,5,4);ctx.clearRect(2,3,1,1);"
             "ctx.strokeStyle='blue';ctx.strokeRect(10,10,3,3);"
             "var img=Web2PSP.loadBMP('assets/icon.bmp');ctx.drawImage(img,20,20);ctx.drawImage(img,100,100,4,4);ctx.drawImage(img,0,0,1,1,110,110,4,4);"
@@ -88,6 +89,7 @@ int main(void) {
             assert(pixels[10*512+10] == 0xff0000ffu);
             assert(pixels[20*512+20] == 0xffff0000u);
             assert(pixels[100*512+100] == 0xffff0000u && pixels[110*512+110] == 0xffff0000u);
+            assert(pixels[136*512+240] == 0xff808080u);
             assert(canvas2d_width()==480 && canvas2d_height()==272);
             assert(((pixels[30*512+30] >> 16) & 255u) > ((pixels[30*512+30]) & 255u));
             assert(((pixels[50*512+50] >> 24) & 255u) == 128u);

@@ -11,6 +11,8 @@ FLAGS=(-std=c99 -Wall -Wextra -Werror)
 "$TMP/test_html"
 "$CC" "${FLAGS[@]}" -Isrc/runtime tests/test_graphics.c src/runtime/graphics.c -lm -o "$TMP/test_graphics"
 "$TMP/test_graphics"
+"$CC" "${FLAGS[@]}" -Isrc/runtime tests/test_graphics3d.c src/runtime/graphics3d.c src/runtime/graphics.c -lm -o "$TMP/test_graphics3d"
+"$TMP/test_graphics3d"
 "$CC" "${FLAGS[@]}" -Itests/psp_stubs -Isrc/runtime tests/test_input.c src/runtime/input.c -o "$TMP/test_input"
 "$TMP/test_input"
 "$CC" "${FLAGS[@]}" -Itests/psp_stubs -Isrc/runtime -c src/runtime/audio.c -o "$TMP/audio.o"
@@ -55,6 +57,7 @@ PY
 "$CC" "${FLAGS[@]}" -Ithird_party/duktape -Isrc/runtime -c src/runtime/html.c -o "$TMP/html.o"
 "$CC" "${FLAGS[@]}" -Itests/psp_stubs -Ithird_party/duktape -Isrc/runtime -c src/runtime/js_runtime.c -o "$TMP/js_runtime.o"
 "$CC" "${FLAGS[@]}" -Isrc/runtime -c src/runtime/graphics.c -o "$TMP/graphics.o"
+"$CC" "${FLAGS[@]}" -Isrc/runtime -c src/runtime/graphics3d.c -o "$TMP/graphics3d.o"
 "$CC" "${FLAGS[@]}" -Isrc/runtime -c src/runtime/canvas2d.c -o "$TMP/canvas2d.o"
 cat > "$TMP/font_data.h" <<'H'
 #ifndef TEST_FONT_DATA_H
@@ -70,7 +73,7 @@ static const uint32_t font_pixels[FONT_TEX_W*FONT_TEX_H]={0xffffffffu};
 H
 "$CC" "${FLAGS[@]}" -I"$TMP" -Isrc/runtime -c src/runtime/canvas_text.c -o "$TMP/canvas_text.o"
 "$CC" "${FLAGS[@]}" -Itests/psp_stubs -Ithird_party/duktape -Isrc/runtime -c tests/test_js_runtime.c -o "$TMP/test_js_runtime.o"
-"$CC" "$TMP/test_js_runtime.o" "$TMP/js_runtime.o" "$TMP/graphics.o" "$TMP/canvas2d.o" "$TMP/canvas_text.o" "$TMP/bundle_fs.o" "$TMP/page_loader.o" "$TMP/html.o" "$TMP/project_bundle.o" "$TMP/duktape.o" -lm -o "$TMP/test_js_runtime"
+"$CC" "$TMP/test_js_runtime.o" "$TMP/js_runtime.o" "$TMP/graphics.o" "$TMP/graphics3d.o" "$TMP/canvas2d.o" "$TMP/canvas_text.o" "$TMP/bundle_fs.o" "$TMP/page_loader.o" "$TMP/html.o" "$TMP/project_bundle.o" "$TMP/duktape.o" -lm -o "$TMP/test_js_runtime"
 "$TMP/test_js_runtime"
 "$PYTHON" -m unittest discover -s tests -p 'test_*.py' -v
 "$PYTHON" -m py_compile scripts/*.py tests/*.py

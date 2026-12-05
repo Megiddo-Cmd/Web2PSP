@@ -60,3 +60,8 @@ The embedded HTML is limited to 64 KiB; combined HTML/CSS page buffer is 128 KiB
 
 
 Each build creates a unique `output/YYYY-MM-DD-HH-MM-<project-folder-name>` resource directory (adding a numeric suffix on a same-minute collision) and stores its `EBOOT.PBP`, SHA-256, and report there, preserving prior runs. Generated `output/` directories and historical EBOOT artifacts are excluded from the source repository; local builds remain timestamped and preserve prior runs. This environment has no PSPDEV/PSPSDK or PPSSPP, so target linking and on-device/emulator audio/graphics behavior remain unverified.
+
+
+## Software 3D subset
+
+The runtime includes a CPU-rasterized 3D mesh subset for the fixed 480×272 surface: perspective projection, mesh translation/rotation/scale, near/far clipping, a depth buffer, and bilinear BMP texture sampling. It is not WebGL and does not make Three.js or its `WebGLRenderer` compatible. See [`docs/3d-rendering.md`](docs/3d-rendering.md) for API bounds and the runnable [`examples/3d-textured`](examples/3d-textured) sample. Host tests cover rasterization and JavaScript bindings; PSP target linking and PPSSPP behavior remain unverified in this environment.
