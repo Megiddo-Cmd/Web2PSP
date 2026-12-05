@@ -2,10 +2,14 @@
 set -Eeuo pipefail
 PROJECT="$(realpath "${1:?Usage: build.sh PROJECT ROOT}")"
 ROOT="$(realpath "${2:?Usage: build.sh PROJECT ROOT}")"
-OUT_ROOT="$ROOT/output"; mkdir -p "$OUT_ROOT"
-RESOURCE_DIR="$(python3 "$ROOT/scripts/resource_dir.py" "$PROJECT" "$OUT_ROOT")"
 [[ -d "$PROJECT" ]] || { echo "ERROR: build input must be a project directory." >&2; exit 2; }
 [[ -f "$PROJECT/index.html" ]] || { echo "ERROR: Phase 1 requires $PROJECT/index.html" >&2; exit 2; }
+OFFLINE="${WEB2PSP_OFFLINE:-0}"
+if [[ "$OFFLINE" == 1 ]]; then
+  python3 "$ROOT/scripts/check_offline_project.py" "$PROJECT"
+fi
+OUT_ROOT="$ROOT/output"; mkdir -p "$OUT_ROOT"
+RESOURCE_DIR="$(python3 "$ROOT/scripts/resource_dir.py" "$PROJECT" "$OUT_ROOT")"
 python3 "$ROOT/scripts/analyze.py" "$PROJECT" --out "$RESOURCE_DIR"
 command -v psp-gcc >/dev/null 2>&1 && command -v psp-config >/dev/null 2>&1 && command -v make >/dev/null 2>&1 || { echo "ERROR: PSPDEV/PSPSDK is required for the EBOOT build." >&2; exit 2; }
 if [[ -n "${WEB2PSP_FONT:-}" ]]; then FONT="$(realpath "$WEB2PSP_FONT")"
@@ -17,23 +21,11 @@ python3 -c 'from PIL import Image,ImageFont' || { echo "ERROR: host Python Pillo
 BUILD="$(mktemp -d "$RESOURCE_DIR/.build.XXXXXXXX")"
 echo "Build work directory: $BUILD"
 INCLUDE_SERVER="${WEB2PSP_INCLUDE_SERVER:-no}"
-OFFLINE="${WEB2PSP_OFFLINE:-0}"
 PACK_PROJECT="$PROJECT"
 if [[ -d "$PROJECT/node_modules" ]]; then
   command -v node >/dev/null 2>&1 || { echo "ERROR: Node.js is required to precompile local node_modules dependencies." >&2; exit 2; }
   node "$ROOT/scripts/precompile_project.js" "$PROJECT" "$BUILD/project" "$INCLUDE_SERVER"
   PACK_PROJECT="$BUILD/project"
-elif [[ "$OFFLINE" == 1 ]]; then
-  python3 - "$PROJECT" <<'PY'
-import pathlib, re, sys
-root = pathlib.Path(sys.argv[1])
-remote = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']\s*(?:https?:)?//', re.I)
-for html in root.rglob('*.html'):
-    if {'node_modules', '.git', 'output'} & set(html.relative_to(root).parts):
-        continue
-    if remote.search(html.read_text(encoding='utf-8', errors='replace')):
-        raise SystemExit(f'ERROR: --offline forbids remote script/CDN references: {html}')
-PY
 fi
 python3 "$ROOT/scripts/bundle_project.py" "$PACK_PROJECT" --archive "$BUILD/project.bundle.zip" --assembly "$BUILD/project_bundle.S" --include-server "$INCLUDE_SERVER"
 python3 "$ROOT/scripts/font_pack.py" "$PROJECT/index.html" --font "$FONT" --out-dir "$BUILD"

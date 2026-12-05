@@ -52,9 +52,9 @@ Web2PSP.drawMesh3D(mesh, {
 
 ## 로컬 node_modules와 오프라인 빌드
 
-프로젝트 루트에서 `npm install --save-dev esbuild @babel/core @babel/preset-env`를 실행하면 빌드 도구가 그 `node_modules`를 사용해 HTML의 로컬 외부 스크립트 엔트리와 정적 import/require 의존성을 묶고 ES5 대상으로 변환한 결과를 EBOOT에 넣습니다. `node_modules` 디렉터리 자체는 EBOOT에 복사되지 않습니다. CDN/remote script, 동적 require, Node 전용 내장 모듈(`fs`, `net`, `http` 등), polyfill 없는 런타임 API와 regenerator 런타임이 필요한 async/generator 문법은 지원되지 않습니다. Duktape는 PSP 안에서 Node.js를 실행하지 않습니다. 빌드 시 Node.js와 PSPDEV/PSPSDK가 필요합니다. `Web2PSP.sh --offline --build PROJECT`는 이미 설치된 로컬 도구/패키지만 사용하며 CDN `<script>`를 거부합니다.
+프로젝트 루트에서 `npm install --save-dev esbuild @babel/core @babel/preset-env`를 실행하면 빌드 도구가 그 `node_modules`를 사용해 HTML의 로컬 외부 스크립트 엔트리와 정적 import/require 의존성을 묶고 ES5 대상으로 변환한 결과를 EBOOT에 넣습니다. `node_modules` 디렉터리 자체는 EBOOT에 복사되지 않습니다. CDN/remote script, 동적 require, Node 전용 내장 모듈(`fs`, `net`, `http` 등), polyfill 없는 런타임 API와 regenerator 런타임이 필요한 async/generator 문법은 지원되지 않습니다. Duktape는 PSP 안에서 Node.js를 실행하지 않습니다. 빌드 시 Node.js와 PSPDEV/PSPSDK가 필요합니다. `Web2PSP.sh --offline --build PROJECT`는 이미 설치된 로컬 도구/패키지만 사용하며 `server/`, WebSocket 사용/의존성, remote/CDN `<script>`가 발견되면 PSP 툴체인 검사보다 먼저 오류를 내고 빌드를 중단합니다.
 
-프로젝트에 `server/` 디렉터리가 있으면 대화형 빌드에서 이를 EBOOT 데이터 번들에 포함할지 y/n으로 선택합니다. 포함한 서버 코드는 PSP에서 실행되지 않는 파일 데이터일 뿐입니다. Wi-Fi 원격 저장에는 별도로 접근 가능한 HTTP(S) 서버의 주소, 인증 정책과 프로토콜, PSP 네트워크/TLS 구현이 필요합니다. 그 설정이 없으므로 이 기능은 아직 연결되어 있지 않으며, 프로젝트 로컬 저장소와도 별도 namespace로 설계해야 합니다.
+오프라인이 아닌 프로젝트에 `server/` 디렉터리가 있으면 대화형 빌드에서 이를 EBOOT 데이터 번들에 포함할지 y/n으로 선택합니다. 오프라인 빌드는 `server/`가 있으면 바로 거부합니다. 포함한 서버 코드는 PSP에서 실행되지 않는 파일 데이터일 뿐입니다. Wi-Fi 원격 저장에는 별도로 접근 가능한 HTTP(S) 서버의 주소, 인증 정책과 프로토콜, PSP 네트워크/TLS 구현이 필요합니다. 그 설정이 없으므로 이 기능은 아직 연결되어 있지 않으며, 프로젝트 로컬 저장소와도 별도 namespace로 설계해야 합니다.
 
 ## 성능과 검증
 

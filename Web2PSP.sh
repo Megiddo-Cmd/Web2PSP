@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 VERSION="0.1.0-alpha"
-usage(){ echo "Web2PSP $VERSION — Linux web-project analyzer and PSP homebrew demo builder"; echo "Usage: $0 [--offline] --build [PROJECT_DIR]"; echo "       $0 [--offline] --check|--analyze DIR_OR_ZIP|--help"; echo "--offline  Use only files and tools already present locally; do not fetch/install dependencies or allow CDN scripts."; }
+usage(){ echo "Web2PSP $VERSION — Linux web-project analyzer and PSP homebrew demo builder"; echo "Usage: $0 [--offline] --build [PROJECT_DIR]"; echo "       $0 [--offline] --check|--analyze DIR_OR_ZIP|--help"; echo "--offline  Use only local tools; reject projects with server/, WebSocket use, or remote/CDN scripts."; }
 log(){ printf '[Web2PSP] %s\n' "$*"; }
 fail(){ printf '[Web2PSP] ERROR: %s\n' "$*" >&2; exit 1; }
 [[ "$(uname -s)" == Linux ]] || fail "Only Linux is supported in this release."
@@ -21,6 +21,7 @@ case "$command" in
  --build)
    project="${args[1]:-$ROOT/examples/hello-web}"
    [[ ${#args[@]} -le 2 ]] || fail "Unexpected build arguments: ${args[*]:2}"
+   if [[ "$offline" == 1 ]]; then python3 "$ROOT/scripts/check_offline_project.py" "$project"; fi
    check_env
    include_server=no
    if [[ -d "$project/server" ]]; then
