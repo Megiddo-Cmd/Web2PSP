@@ -74,3 +74,7 @@ Each build creates a unique `output/YYYY-MM-DD-HH-MM-<project-folder-name>` reso
 ## Software 3D subset
 
 The runtime includes a CPU-rasterized 3D mesh subset for the fixed 480×272 surface: perspective projection, mesh translation/rotation/scale, near/far clipping, a depth buffer, bilinear BMP texturing, flat/generated or supplied normals, unlit/Lambert/toon shading, simple color materials, a limited OBJ loader, and keyframe transform interpolation helpers. It is not WebGL and does not make Three.js or its `WebGLRenderer` compatible. See [`docs/3d-rendering.md`](docs/3d-rendering.md) for API bounds and the runnable [`examples/3d-textured`](examples/3d-textured) sample. Host tests cover rasterization, shading and JavaScript bindings; PSP target linking and PPSSPP behavior remain unverified in this environment.
+
+## Porting request portal
+
+The hosted [Web2PSP porting portal](https://web2psp-porting.vercel.app) accepts non-commercial, non-sensitive project ZIPs for an offline-only build. The GitHub OAuth App must be configured by the project owner before login is enabled; deployment and storage setup instructions are in [`website/README.md`](website/README.md).

@@ -6,9 +6,9 @@ Vercel Hobby의 비상업적 접수 사이트입니다. GitHub OAuth(`read:user`
 
 - `GITHUB_OAUTH_CLIENT_ID`
 - `GITHUB_OAUTH_CLIENT_SECRET` (Vercel의 Sensitive 환경 변수로 Production, Preview, Development에 설정)
-- 프로젝트에 연결된 private Blob store가 제공하는 `BLOB_STORE_ID`, `VERCEL_OIDC_TOKEN`, `BLOB_WEBHOOK_PUBLIC_KEY`
+- Vercel private Blob 연결 시 자동으로 설정되는 `BLOB_READ_WRITE_TOKEN`
 
-GitHub OAuth App은 홈페이지 `https://<production-domain>`과 callback `https://<production-domain>/api/auth/callback`로 등록하고 `read:user` 범위만 요청합니다. OAuth client secret은 저장소에 커밋하지 말고 Vercel dashboard에서 직접 등록합니다. 배포 도메인이 정해진 뒤 등록해야 합니다.
+GitHub OAuth App은 홈페이지 `https://web2psp-porting.vercel.app`과 callback `https://web2psp-porting.vercel.app/api/auth/callback`로 등록하고 `read:user` 범위만 요청합니다. OAuth client secret은 저장소에 커밋하지 말고 Vercel dashboard에서 `GITHUB_OAUTH_CLIENT_ID`와 `GITHUB_OAUTH_CLIENT_SECRET` 환경변수로 직접 등록합니다. 이 값이 설정되기 전에는 로그인 버튼이 비활성화됩니다.
 
 ## 동작/제한
 
