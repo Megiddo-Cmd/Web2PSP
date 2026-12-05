@@ -21,7 +21,6 @@ class ProjectBundleTests(unittest.TestCase):
             (project / 'css' / 'game.css').write_text('body{color:red}')
             (project / 'js' / 'game.js').write_text('startGame()')
             (project / 'images' / 'sprite.bin').write_bytes(bytes([0, 255]) + b'asset')
-            (project / 'input.json').write_text('{"bindings":[]}')
             (project / '.git').mkdir()
             (project / '.git' / 'secret').write_text('not included')
             (project / 'node_modules').mkdir()
@@ -29,11 +28,12 @@ class ProjectBundleTests(unittest.TestCase):
             archive = Path(temp) / 'build' / 'project.bundle.zip'
             assembly = Path(temp) / 'build' / 'project_bundle.S'
             count, size = mod.create_bundle(project, archive, assembly)
-            self.assertEqual(count, 5)
+            self.assertEqual(count, 4)
             self.assertGreater(size, 0)
             with zipfile.ZipFile(archive) as zf:
                 names = set(zf.namelist())
-                self.assertTrue({'index.html', 'css/game.css', 'js/game.js', 'images/sprite.bin', 'input.json', '__web2psp__/manifest.json'}.issubset(names))
+                self.assertTrue({'index.html', 'css/game.css', 'js/game.js', 'images/sprite.bin', '__web2psp__/input-mapper.js', '__web2psp__/manifest.json'}.issubset(names))
+                self.assertIn('convertInput', zf.read('__web2psp__/input-mapper.js').decode('utf-8'))
                 self.assertNotIn('.git/secret', names)
                 self.assertNotIn('node_modules/large.js', names)
                 self.assertEqual(zf.read('images/sprite.bin'), bytes([0, 255]) + b'asset')
@@ -61,6 +61,14 @@ class ProjectBundleTests(unittest.TestCase):
             with zipfile.ZipFile(archive) as zf:
                 self.assertIn('index.html', zf.namelist())
                 self.assertNotIn('server/main.js', zf.namelist())
+
+    def test_runtime_namespace_is_reserved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / 'web'
+            (project / '__web2psp__').mkdir(parents=True)
+            (project / '__web2psp__' / 'input-mapper.js').write_text('user code')
+            with self.assertRaises(ValueError):
+                mod.create_bundle(project, Path(temp) / 'bundle.zip', Path(temp) / 'bundle.S')
 
 
 if __name__ == '__main__':

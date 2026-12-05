@@ -2,7 +2,7 @@
 var greeting = Web2PSP.readText("assets/greeting.txt");
 console.log(greeting, "bytes:", Web2PSP.assetSize("assets/greeting.txt"));
 
-var inputMapper = Web2PSP.createInputMapper({ cross: "jump", circle: "cancel" });
+var inputMapper = Web2PSP.createInputMapper();
 var inputModes = {
   selection: { cross: "select", circle: "back", up: "previous", down: "next" },
   play: { cross: "jump", circle: "attack", left: "moveLeft", right: "moveRight" }
@@ -12,9 +12,17 @@ function setInputScene(sceneName) {
   if (!mapping) throw new Error("Unknown input scene: " + sceneName);
   Web2PSP.convertInput(inputMapper, mapping);
 }
-setInputScene("selection"); // call setInputScene("play") when gameplay starts
+setInputScene("play");
 inputMapper.on("down", function (event) {
   console.log("PSP action down:", event.action, "button:", event.button);
+  if (!gameContext) return;
+  if (event.action === "moveLeft") playerX -= 8;
+  if (event.action === "moveRight") playerX += 8;
+  if (playerX < 16) playerX = 16;
+  if (playerX > 424) playerX = 424;
+  gameContext.clearRect(12, 226, 420, 34);
+  gameContext.fillStyle = "#f4c542";
+  gameContext.fillRect(playerX, 234, 18, 18);
 });
 inputMapper.on("up", function (event) {
   console.log("PSP action up:", event.action, "button:", event.button);
@@ -33,17 +41,6 @@ if (gameContext) {
   gameContext.fillStyle = "#f4c542";
   gameContext.fillRect(playerX, 234, 18, 18);
 }
-
-window.addEventListener("keydown", function (event) {
-  if (!gameContext) return;
-  if (event.key === "ArrowLeft") playerX -= 8;
-  if (event.key === "ArrowRight") playerX += 8;
-  if (playerX < 16) playerX = 16;
-  if (playerX > 424) playerX = 424;
-  gameContext.clearRect(12, 226, 420, 34);
-  gameContext.fillStyle = "#f4c542";
-  gameContext.fillRect(playerX, 234, 18, 18);
-});
 
 setInterval(function () {
   if (!gameContext) return;

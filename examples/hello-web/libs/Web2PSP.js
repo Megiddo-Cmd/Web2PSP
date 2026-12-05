@@ -2,6 +2,8 @@
 (function (root) {
   "use strict";
   var api = root.Web2PSP || (root.Web2PSP = {});
+  if (api.__inputMapperInstalled) return;
+  api.__inputMapperInstalled = true;
   var buttonNames = {
     select: 1, start: 1, up: 1, right: 1, down: 1, left: 1,
     l: 1, r: 1, triangle: 1, circle: 1, cross: 1, square: 1

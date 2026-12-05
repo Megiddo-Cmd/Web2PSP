@@ -30,7 +30,6 @@ fi
 python3 "$ROOT/scripts/bundle_project.py" "$PACK_PROJECT" --archive "$BUILD/project.bundle.zip" --assembly "$BUILD/project_bundle.S" --include-server "$INCLUDE_SERVER"
 python3 "$ROOT/scripts/font_pack.py" "$PROJECT/index.html" --font "$FONT" --out-dir "$BUILD"
 python3 "$ROOT/scripts/save_id.py" "$PROJECT" --header "$BUILD/project_data.h"
-python3 "$ROOT/scripts/input_config.py" --project-input "$PROJECT/input.json" --out "$BUILD/input_profile.h"
 for f in main.c html.c html.h layout.c layout.h render.c render.h graphics.c graphics.h graphics3d.c graphics3d.h canvas2d.c canvas2d.h canvas_text.c canvas_text.h input.c input.h audio.c audio.h audio_codecs.c audio_codecs.h storage.c storage.h bundle_fs.c project_bundle.h page_loader.c page_loader.h js_runtime.c js_runtime.h Makefile; do cp "$ROOT/src/runtime/$f" "$BUILD/$f"; done
 mkdir -p "$BUILD/third_party/audio"
 for f in minimp3.h stb_vorbis.c; do cp "$ROOT/third_party/audio/$f" "$BUILD/third_party/audio/$f"; done
@@ -38,7 +37,6 @@ for f in duktape.c duktape.h duk_config.h; do cp "$ROOT/third_party/duktape/$f" 
 # Keep critical transitive headers explicit and fail before invoking make if a copy regresses.
 cp "$ROOT/src/runtime/input.h" "$BUILD/input.h"
 [[ -s "$BUILD/input.h" ]] || { echo "ERROR: input.h was not staged in $BUILD" >&2; exit 2; }
-[[ -s "$BUILD/input_profile.h" ]] || { echo "ERROR: generated input_profile.h is missing" >&2; exit 2; }
 make -C "$BUILD" clean all
 [[ -f "$BUILD/EBOOT.PBP" ]] || { echo "ERROR: PSPSDK make did not produce EBOOT.PBP" >&2; exit 1; }
 cp "$BUILD/EBOOT.PBP" "$RESOURCE_DIR/EBOOT.PBP"

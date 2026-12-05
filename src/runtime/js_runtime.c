@@ -35,6 +35,7 @@ struct JsRuntime {
     float *depth_buffer;
     float camera_x,camera_y,camera_z,camera_fov,camera_near,camera_far;
     int graphics3d_active;
+    int input_helper_loaded;
 };
 
 static JsRuntime *runtime_from_ctx(duk_context *ctx) {
@@ -437,9 +438,8 @@ int js_runtime_eval(JsRuntime *r, const char *source, size_t length, const char 
 }
 
 void js_runtime_pump(JsRuntime*r,uint64_t now_ms){duk_context*ctx;if(!r)return;ctx=r->ctx;r->now_ms=now_ms;for(int i=0;i<TIMER_CAP;i++){JsTimer*t=&r->timers[i];if(!t->active||t->due>now_ms)continue;int id=t->id;char key[24];timer_key(id,key,sizeof(key));if(t->interval)t->due=now_ms+t->interval;else t->active=0;duk_push_heap_stash(ctx);duk_get_prop_string(ctx,-1,key);duk_remove(ctx,-2);if(duk_is_function(ctx,-1)){if(duk_pcall(ctx,0)!=0)snprintf(r->error,sizeof(r->error),"timer: %s",duk_safe_to_string(ctx,-1));duk_pop(ctx);}else duk_pop(ctx);if(!t->interval){duk_push_heap_stash(ctx);duk_del_prop_string(ctx,-1,key);duk_pop(ctx);}}}
-static int input_key_code(const char*k){if(!k||!k[0])return 0;if(!strcmp(k,"ArrowLeft"))return 37;if(!strcmp(k,"ArrowUp"))return 38;if(!strcmp(k,"ArrowRight"))return 39;if(!strcmp(k,"ArrowDown"))return 40;if(!strcmp(k,"Enter"))return 13;if(!strcmp(k,"Escape"))return 27;if(!strcmp(k," "))return 32;return (unsigned char)k[0];}
 static void map_pointer_to_canvas(int px,int py,int *x,int *y){*x=px;*y=py;}
-void js_runtime_dispatch_input(JsRuntime*r,const InputEvent*in){const char*type,*key;duk_context*ctx;int mx,my;if(!r||!in)return;ctx=r->ctx;switch(in->type){case INPUT_EVENT_KEY_DOWN:type="keydown";break;case INPUT_EVENT_KEY_UP:type="keyup";break;case INPUT_EVENT_POINTER_MOVE:type="pointermove";break;case INPUT_EVENT_POINTER_DOWN:type="pointerdown";break;case INPUT_EVENT_POINTER_UP:type="pointerup";break;case INPUT_EVENT_BUTTON_DOWN:type="pspbuttondown";break;case INPUT_EVENT_BUTTON_UP:type="pspbuttonup";break;default:return;}key=in->key_name[0]?in->key_name:"";mx=in->x;my=in->y;if(type[0]=='p'&&(in->type==INPUT_EVENT_POINTER_MOVE||in->type==INPUT_EVENT_POINTER_DOWN||in->type==INPUT_EVENT_POINTER_UP))map_pointer_to_canvas(in->x,in->y,&mx,&my);for(int i=0;i<LISTENER_CAP;i++){JsListener*l=&r->listeners[i];if(!l->active||strcmp(l->type,type))continue;char name[24];snprintf(name,sizeof(name),"event_%d",l->id);duk_push_heap_stash(ctx);duk_get_prop_string(ctx,-1,name);duk_remove(ctx,-2);if(!duk_is_function(ctx,-1)){duk_pop(ctx);continue;}duk_push_object(ctx);duk_push_string(ctx,type);duk_put_prop_string(ctx,-2,"type");duk_push_string(ctx,key);duk_put_prop_string(ctx,-2,"key");duk_push_string(ctx,key);duk_put_prop_string(ctx,-2,"code");duk_push_int(ctx,input_key_code(key));duk_put_prop_string(ctx,-2,"keyCode");duk_push_int(ctx,mx);duk_put_prop_string(ctx,-2,"clientX");duk_push_int(ctx,my);duk_put_prop_string(ctx,-2,"clientY");duk_push_int(ctx,mx);duk_put_prop_string(ctx,-2,"offsetX");duk_push_int(ctx,my);duk_put_prop_string(ctx,-2,"offsetY");duk_push_uint(ctx,in->buttons);duk_put_prop_string(ctx,-2,"buttons");duk_push_uint(ctx,in->buttons);duk_put_prop_string(ctx,-2,"buttonMask");duk_push_string(ctx,(in->type==INPUT_EVENT_BUTTON_DOWN||in->type==INPUT_EVENT_BUTTON_UP)?key:"");duk_put_prop_string(ctx,-2,"buttonName");duk_push_int(ctx,0);duk_put_prop_string(ctx,-2,"button");duk_push_c_function(ctx,js_prevent_default,0);duk_put_prop_string(ctx,-2,"preventDefault");duk_push_false(ctx);duk_put_prop_string(ctx,-2,"defaultPrevented");if(duk_pcall(ctx,1)!=0)snprintf(r->error,sizeof(r->error),"event %s: %s",type,duk_safe_to_string(ctx,-1));duk_pop(ctx);}}
+void js_runtime_dispatch_input(JsRuntime*r,const InputEvent*in){const char*type,*name;duk_context*ctx;int mx,my;if(!r||!in)return;ctx=r->ctx;switch(in->type){case INPUT_EVENT_POINTER_MOVE:type="pointermove";break;case INPUT_EVENT_POINTER_DOWN:type="pointerdown";break;case INPUT_EVENT_POINTER_UP:type="pointerup";break;case INPUT_EVENT_BUTTON_DOWN:type="pspbuttondown";break;case INPUT_EVENT_BUTTON_UP:type="pspbuttonup";break;default:return;}name=in->button_name;mx=in->x;my=in->y;if(in->type==INPUT_EVENT_POINTER_MOVE||in->type==INPUT_EVENT_POINTER_DOWN||in->type==INPUT_EVENT_POINTER_UP)map_pointer_to_canvas(in->x,in->y,&mx,&my);for(int i=0;i<LISTENER_CAP;i++){JsListener*l=&r->listeners[i];if(!l->active||strcmp(l->type,type))continue;char key[24];snprintf(key,sizeof(key),"event_%d",l->id);duk_push_heap_stash(ctx);duk_get_prop_string(ctx,-1,key);duk_remove(ctx,-2);if(!duk_is_function(ctx,-1)){duk_pop(ctx);continue;}duk_push_object(ctx);duk_push_string(ctx,type);duk_put_prop_string(ctx,-2,"type");duk_push_string(ctx,name);duk_put_prop_string(ctx,-2,"buttonName");duk_push_string(ctx,name);duk_put_prop_string(ctx,-2,"button");duk_push_int(ctx,mx);duk_put_prop_string(ctx,-2,"clientX");duk_push_int(ctx,my);duk_put_prop_string(ctx,-2,"clientY");duk_push_int(ctx,mx);duk_put_prop_string(ctx,-2,"offsetX");duk_push_int(ctx,my);duk_put_prop_string(ctx,-2,"offsetY");duk_push_uint(ctx,in->buttons);duk_put_prop_string(ctx,-2,"buttons");duk_push_uint(ctx,in->buttons);duk_put_prop_string(ctx,-2,"buttonMask");duk_push_c_function(ctx,js_prevent_default,0);duk_put_prop_string(ctx,-2,"preventDefault");duk_push_false(ctx);duk_put_prop_string(ctx,-2,"defaultPrevented");if(duk_pcall(ctx,1)!=0)snprintf(r->error,sizeof(r->error),"event %s: %s",type,duk_safe_to_string(ctx,-1));duk_pop(ctx);}}
 int js_runtime_take_text_update(JsRuntime*r,char*out,size_t capacity){size_t n;if(!r||!out||!capacity||!r->body_text_dirty)return 0;n=strlen(r->body_text);if(n+1>capacity)return 0;memcpy(out,r->body_text,n+1);r->body_text_dirty=0;return 1;}
 
 static int eq_ci(const char *a, const char *b, size_t n) {
@@ -518,6 +518,13 @@ int js_runtime_run_html(JsRuntime *r, const char *html, size_t length, const cha
     int ok = 1; char first_error[JS_ERROR_CAP] = {0};
     if (!r || !html || !html_path) return 0;
     r->error[0] = 0;
+    if (!r->input_helper_loaded) {
+        const uint8_t *helper; size_t helper_size;
+        if (project_bundle_find(r->bundle, "__web2psp__/input-mapper.js", &helper, &helper_size)) {
+            if (!js_runtime_eval(r, (const char *)helper, helper_size, "Web2PSP input mapper")) return 0;
+            r->input_helper_loaded = 1;
+        }
+    }
     {
         const char *tag=find_ci(html,end,"<canvas"),*gt;
         r->canvas_id[0]=0;

@@ -8,7 +8,6 @@
 #include "page_data.h"
 #include "project_data.h"
 #include "input.h"
-#include "input_profile.h"
 #include "audio.h"
 #include "storage.h"
 #include "project_bundle.h"
@@ -37,13 +36,11 @@ int main(void){
  int page_loaded=0;
  size_t prepared_html_size=0;
  InputEvent event;
- InputProfile input_profile;
  setup_callbacks();
  storage_set_project_id(WEB2PSP_SAVE_ID);
  storage_init();
  audio_init();
- web2psp_configure_input(&input_profile);
- input_init(&input_profile);
+ input_init();
  if(project_bundle_init(&project_bundle,web2psp_project_bundle_start,(size_t)(web2psp_project_bundle_end-web2psp_project_bundle_start))){
   js_runtime=js_runtime_create(&project_bundle);
   if(js_runtime){js_runtime_pump(js_runtime,(uint64_t)(sceKernelGetSystemTimeWide()/1000ULL));js_runtime_run_html(js_runtime,(const char*)web2psp_html,strlen((const char*)web2psp_html),"index.html");}
@@ -60,18 +57,14 @@ int main(void){
   input_poll();
   while(input_pop(&event)){
    if(js_runtime)js_runtime_dispatch_input(js_runtime,&event);
-   if(event.type==INPUT_EVENT_KEY_DOWN){
-    switch(event.key){
-     case INPUT_KEY_UP:up_held=1;break;
-     case INPUT_KEY_DOWN:down_held=1;break;
-     case INPUT_KEY_PAGE_UP:scroll-=240;break;
-     case INPUT_KEY_PAGE_DOWN:scroll+=240;break;
-     case INPUT_KEY_ACTION:case INPUT_KEY_CANCEL:case INPUT_KEY_MENU:/* These are app/game controls; PSP HOME uses exit_callback. */break;
-     default:break;
-    }
-   }else if(event.type==INPUT_EVENT_KEY_UP){
-    if(event.key==INPUT_KEY_UP)up_held=0;
-    if(event.key==INPUT_KEY_DOWN)down_held=0;
+   if(event.type==INPUT_EVENT_BUTTON_DOWN){
+    if(!strcmp(event.button_name,"up"))up_held=1;
+    else if(!strcmp(event.button_name,"down"))down_held=1;
+    else if(!strcmp(event.button_name,"l"))scroll-=240;
+    else if(!strcmp(event.button_name,"r"))scroll+=240;
+   }else if(event.type==INPUT_EVENT_BUTTON_UP){
+    if(!strcmp(event.button_name,"up"))up_held=0;
+    if(!strcmp(event.button_name,"down"))down_held=0;
    }
   }
   if(js_runtime){char text_update[2048];js_runtime_pump(js_runtime,(uint64_t)(sceKernelGetSystemTimeWide()/1000ULL));if(js_runtime_take_text_update(js_runtime,text_update,sizeof(text_update))){html_parse(text_update,&page_doc);layout_document(&page_doc,&page_layout,480);max_scroll=page_layout.content_height-272;if(max_scroll<0)max_scroll=0;scroll=0;}}

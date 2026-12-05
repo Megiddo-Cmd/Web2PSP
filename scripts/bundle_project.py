@@ -11,6 +11,8 @@ import zipfile
 
 EXCLUDED_DIRS = {'.git', 'node_modules', '__pycache__', '.venv', 'venv', 'output'}
 MANIFEST = '__web2psp__/manifest.json'
+INPUT_MAPPER = '__web2psp__/input-mapper.js'
+DEFAULT_INPUT_MAPPER = Path(__file__).resolve().parents[1] / 'examples/hello-web/libs/Web2PSP.js'
 
 
 def project_files(root: Path, include_server: bool = True) -> list[Path]:
@@ -24,14 +26,15 @@ def project_files(root: Path, include_server: bool = True) -> list[Path]:
         if path.is_symlink() or not path.is_file():
             continue
         name = PurePosixPath(*rel.parts).as_posix()
-        if name == MANIFEST:
-            raise ValueError(f'{MANIFEST} is reserved for the generated bundle manifest')
+        if name.startswith('__web2psp__/'):
+            raise ValueError(f'__web2psp__/ is a reserved bundle namespace')
         result.append(path)
     return sorted(result, key=lambda p: p.relative_to(root).as_posix())
 
 
 def create_bundle(project: Path, archive: Path, assembly: Path,
-                  include_server: bool = True) -> tuple[int, int]:
+                  include_server: bool = True,
+                  input_mapper: Path = DEFAULT_INPUT_MAPPER) -> tuple[int, int]:
     root = project.resolve(strict=True)
     if not root.is_dir():
         raise ValueError('project must be a directory')
@@ -43,6 +46,9 @@ def create_bundle(project: Path, archive: Path, assembly: Path,
         data = path.read_bytes()
         records.append({'path': rel, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
         payloads.append((rel, data))
+    helper = input_mapper.read_bytes()
+    records.append({'path': INPUT_MAPPER, 'size': len(helper), 'sha256': hashlib.sha256(helper).hexdigest(), 'runtime': True})
+    payloads.append((INPUT_MAPPER, helper))
     manifest = (json.dumps({'format': 'web2psp-project-bundle-v1', 'files': records}, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
     archive.parent.mkdir(parents=True, exist_ok=True)
     # ZIP_STORED enables direct zero-copy access from the PSP runtime without zlib.
@@ -77,10 +83,12 @@ def main() -> int:
     ap.add_argument('--archive', required=True, type=Path)
     ap.add_argument('--assembly', required=True, type=Path)
     ap.add_argument('--include-server', choices=('yes', 'no'), default='yes')
+    ap.add_argument('--input-mapper', type=Path, default=DEFAULT_INPUT_MAPPER)
     args = ap.parse_args()
     try:
         count, size = create_bundle(args.project, args.archive, args.assembly,
-                                    include_server=args.include_server == 'yes')
+                                    include_server=args.include_server == 'yes',
+                                    input_mapper=args.input_mapper)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         ap.error(str(exc))
     print(f'Bundled {count} project files into {args.archive} ({size} bytes, ZIP_STORED); assets are embedded in EBOOT.')

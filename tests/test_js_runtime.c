@@ -51,7 +51,6 @@ int main(void) {
     {
         static const char html[] =
             "<canvas id='game' width='240' height='136'></canvas>"
-            "<script src=\"libs/Web2PSP.js\"></script>"
             "<script src=\"scripts/game.js\"></script>"
             "<script type=\"module\">throw new Error('module script must be skipped');</script>"
             "<script>"
@@ -72,10 +71,10 @@ int main(void) {
             "ctx.fillStyle='rgba(255,0,0,.5)';ctx.beginPath();ctx.arc(50,50,5,0,Math.PI*2);ctx.fill();"
             "ctx.fillStyle='#00ff00';ctx.beginPath();ctx.ellipse(70,70,5,3,.2,0,Math.PI*2);ctx.fill();"
             "ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillStyle='white';ctx.fillText('A',80,90);"
-            "var timerFired=false,lastKey='',lastX=-1,lastY=-1,blocked=false;"
+            "var timerFired=false,lastButton='',lastX=-1,lastY=-1;"
             "var mappedDown='',mappedUp='',controlMapper=Web2PSP.createInputMapper({cross:'jump'});controlMapper.on('down',function(e){mappedDown=e.action;});controlMapper.on('up',function(e){mappedUp=e.action;});"
             "setTimeout(function(){timerFired=true;},10);"
-            "window.addEventListener('keydown',function(e){lastKey=e.key;if(e.key==='ArrowRight')e.preventDefault();blocked=e.defaultPrevented;});"
+            "window.addEventListener('pspbuttondown',function(e){lastButton=e.buttonName;});"
             "document.addEventListener('pointerdown',function(e){lastX=e.clientX;lastY=e.clientY;});"
             "var mic=Web2PSP.captureMicrophone(.01,11025,4096);if(mic.length!==128||mic.sampleRate!==11025||mic.sampleCount!==128)throw new Error('microphone adapter');var longMic=Web2PSP.captureMicrophone(2,44100,4096);if(longMic.sampleCount!==88256||longMic.length!==88256)throw new Error('chunked microphone capture');var ac=new AudioContext(),osc=ac.createOscillator(),gain=ac.createGain();osc.frequency.setValueAtTime(440,0);gain.gain.setValueAtTime(.5,0);osc.connect(gain);gain.connect(ac.destination);osc.start(0);osc.stop(.05);if(ac.state!=='running')throw new Error('AudioContext state');var ss=Web2PSP.getScreenSize();if(ss.width!==480||ss.height!==272||ss.physicalWidth!==480||ss.physicalHeight!==272)throw new Error('screen size API');document.body.textContent='runtime-updated';"
             "</script>";
@@ -104,21 +103,19 @@ int main(void) {
         js_runtime_pump(js,10);
         { static const char late[]="if(!timerFired) throw new Error('timer did not fire');";assert(js_runtime_eval(js,late,sizeof(late)-1,"timer-test.js")); }
         {
-            InputEvent ev;char text[64];memset(&ev,0,sizeof(ev));ev.type=INPUT_EVENT_KEY_DOWN;strcpy(ev.key_name,"ArrowLeft");js_runtime_dispatch_input(js,&ev);ev.type=INPUT_EVENT_POINTER_DOWN;ev.x=123;ev.y=45;js_runtime_dispatch_input(js,&ev);
-            { static const char events[]="if(lastKey!=='ArrowLeft'||lastX!==123||lastY!==45) throw new Error('input dispatch');";assert(js_runtime_eval(js,events,sizeof(events)-1,"event-test.js")); }
-            memset(&ev,0,sizeof(ev));ev.type=INPUT_EVENT_BUTTON_DOWN;ev.buttons=PSP_CTRL_CROSS;strcpy(ev.key_name,"cross");js_runtime_dispatch_input(js,&ev);
+            InputEvent ev;char text[64];memset(&ev,0,sizeof(ev));ev.type=INPUT_EVENT_POINTER_DOWN;ev.x=123;ev.y=45;js_runtime_dispatch_input(js,&ev);
+            { static const char events[]="if(lastX!==123||lastY!==45) throw new Error('pointer input dispatch');";assert(js_runtime_eval(js,events,sizeof(events)-1,"event-test.js")); }
+            memset(&ev,0,sizeof(ev));ev.type=INPUT_EVENT_BUTTON_DOWN;ev.buttons=PSP_CTRL_CROSS;strcpy(ev.button_name,"cross");js_runtime_dispatch_input(js,&ev);
             { static const char mapped[]="if(!controlMapper.isDown('jump')||mappedDown!=='jump')throw new Error('raw PSP button map down');Web2PSP.convertInput(controlMapper,{cross:'select',circle:'back'});if(controlMapper.isDown('jump')||!controlMapper.isDown('select')||mappedUp!=='jump'||mappedDown!=='select')throw new Error('selection scene map');Web2PSP.convertInput(controlMapper,{cross:'confirm',square:'attack'});if(controlMapper.isDown('select')||!controlMapper.isDown('confirm')||mappedUp!=='select'||mappedDown!=='confirm')throw new Error('play scene map');var invalidMapRejected=false;try{Web2PSP.convertInput(controlMapper,{cross:'bad',notAButton:'bad'});}catch(e){invalidMapRejected=true;}if(!invalidMapRejected||!controlMapper.isDown('confirm'))throw new Error('convertInput validation must be atomic');";assert(js_runtime_eval(js,mapped,sizeof(mapped)-1,"event-test.js")); }
             ev.type=INPUT_EVENT_BUTTON_UP;js_runtime_dispatch_input(js,&ev);
             { static const char released[]="if(controlMapper.isDown('confirm')||mappedUp!=='confirm')throw new Error('raw PSP button map up');";assert(js_runtime_eval(js,released,sizeof(released)-1,"event-test.js")); }
-            ev.type=INPUT_EVENT_KEY_DOWN;strcpy(ev.key_name,"ArrowRight");js_runtime_dispatch_input(js,&ev);
-            { static const char prevented[]="if(!blocked) throw new Error('preventDefault missing');";assert(js_runtime_eval(js,prevented,sizeof(prevented)-1,"event-test.js")); }
             assert(js_runtime_take_text_update(js,text,sizeof(text)));assert(strcmp(text,"runtime-updated")==0);
         }
         {
             static const char sample_html[]="<canvas id='game'></canvas><script src='scripts/sample.js'></script>";
             InputEvent ev;static const char moved[]="if(playerX!==16) throw new Error('sample input handler');";
             assert(js_runtime_run_html(js,sample_html,sizeof(sample_html)-1,"index.html"));
-            memset(&ev,0,sizeof(ev));ev.type=INPUT_EVENT_KEY_DOWN;strcpy(ev.key_name,"ArrowLeft");js_runtime_dispatch_input(js,&ev);
+            memset(&ev,0,sizeof(ev));ev.type=INPUT_EVENT_BUTTON_DOWN;ev.buttons=PSP_CTRL_LEFT;strcpy(ev.button_name,"left");js_runtime_dispatch_input(js,&ev);
             assert(js_runtime_eval(js,moved,sizeof(moved)-1,"sample-test.js"));
             js_runtime_pump(js,510);
             assert(js_runtime_canvas_pixels(js)[234*512+16]==0xfff4c542u);

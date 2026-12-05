@@ -17,7 +17,7 @@ RULES = [
  ('network', r'(?:\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b|\bEventSource\b)', 'Network APIs', 'unsupported', 'Runtime networking is not available.'),
  ('workers', r'\b(?:Worker|SharedWorker|serviceWorker)\b', 'Workers / service workers', 'unsupported', 'No worker execution environment.'),
  ('touch', r'\b(?:TouchEvent|ontouchstart|touchstart|pointerdown)\b', 'Touch / pointer input', 'partial', 'Pointer events are synthesized from configured PSP analog/button input; touch hardware is unavailable.'),
- ('keyboard_mouse', r'\b(?:KeyboardEvent|MouseEvent|onkeydown|onmousedown|addEventListener\s*\(\s*[\'"]key)', 'Keyboard / mouse input', 'partial', 'Keyboard listeners receive configured PSP key names; preventDefault sets defaultPrevented, but browser propagation/default actions are not implemented.'),
+ ('keyboard_mouse', r'\b(?:KeyboardEvent|MouseEvent|onkeydown|onmousedown|addEventListener\s*\(\s*[\'"]key)', 'Keyboard / mouse input', 'partial', 'PSP buttons are exposed as raw pspbuttondown/pspbuttonup events and should be mapped to game actions with Web2PSP.convertInput; PSP-generated keydown/keyup events are not provided.'),
  ('timers', r'\b(?:setTimeout|setInterval|requestAnimationFrame)\s*\(', 'Timers / animation frame', 'partial', 'Bounded callback scheduler is implemented; timing precision and browser callback arguments are not guaranteed.'),
  ('eval', r'\beval\s*\(|new\s+Function\s*\(', 'Dynamic code evaluation', 'unsupported', 'Static analysis cannot validate dynamically generated behavior.'),
  ('module_import', r'^\s*import\s+', 'ES module imports', 'unsupported', 'Bundling and module runtime are not implemented.'),
