@@ -46,6 +46,47 @@ static uint32_t sample_texture(const uint32_t *pixels, int width, int height,
            (channels[2] << 8) | channels[3];
 }
 
+static unsigned multiply_channel(unsigned a, unsigned b) {
+    return (a * b + 127u) / 255u;
+}
+
+static uint32_t shade(uint32_t texel, const Graphics3DMaterial *material,
+                      float nx, float ny, float nz) {
+    float factor = 1.0f;
+    unsigned out[4];
+    if (material->shader != GRAPHICS3D_SHADER_UNLIT) {
+        float length = sqrtf(nx * nx + ny * ny + nz * nz);
+        float ndotl = 0.0f;
+        if (length > 1.0e-8f) {
+            float dot;
+            nx /= length; ny /= length; nz /= length;
+            dot = nx * material->light_direction[0] +
+                  ny * material->light_direction[1] +
+                  nz * material->light_direction[2];
+            if (dot > 0.0f) ndotl = dot > 1.0f ? 1.0f : dot;
+        }
+        if (material->shader == GRAPHICS3D_SHADER_TOON) {
+            ndotl = ndotl >= 0.66f ? 1.0f : ndotl >= 0.18f ? 0.45f : 0.0f;
+        }
+        factor = material->ambient + material->diffuse * ndotl;
+        if (factor > 1.0f) factor = 1.0f;
+        if (factor < 0.0f) factor = 0.0f;
+    }
+    out[0] = multiply_channel((texel >> 24) & 255u,
+                              (material->color >> 24) & 255u);
+    for (int c = 0; c < 3; ++c) {
+        unsigned shift = (unsigned)(16 - 8 * c);
+        unsigned tex = (texel >> shift) & 255u;
+        unsigned base = (material->color >> shift) & 255u;
+        unsigned light = material->shader == GRAPHICS3D_SHADER_UNLIT ?
+                         255u : (material->light_color >> shift) & 255u;
+        float value = (float)multiply_channel(multiply_channel(tex, base), light) * factor;
+        if (value > 255.0f) value = 255.0f;
+        out[c + 1] = (unsigned)(value + 0.5f);
+    }
+    return (out[0] << 24) | (out[1] << 16) | (out[2] << 8) | out[3];
+}
+
 void graphics3d_clear_depth(float *depth, size_t count) {
     if (!depth) return;
     for (size_t i = 0; i < count; ++i) depth[i] = 0.0f;
@@ -55,8 +96,16 @@ int graphics3d_draw_triangle(GraphicsContext *ctx, float *depth,
                              size_t depth_count,
                              const Graphics3DVertex tri[3],
                              const uint32_t *texture,
-                             int texture_width, int texture_height) {
+                             int texture_width, int texture_height,
+                             const Graphics3DMaterial *input_material) {
+    const Graphics3DMaterial default_material = {
+        0xffffffffu, 0xffffffffu, GRAPHICS3D_SHADER_UNLIT, 0.2f, 0.8f,
+        {0.0f, 0.0f, -1.0f}
+    };
+    const Graphics3DMaterial *material = input_material ? input_material : &default_material;
     float area, min_x, min_y, max_x, max_y;
+    float light_length;
+    Graphics3DMaterial normalized_material;
     int left, top, right, bottom;
     size_t required;
     if (!ctx || !ctx->surface.pixels || !depth || !tri ||
@@ -70,10 +119,27 @@ int graphics3d_draw_triangle(GraphicsContext *ctx, float *depth,
                     texture_width > 4096 || texture_height > 4096 ||
                     (size_t)texture_width > SIZE_MAX / (size_t)texture_height / sizeof(uint32_t)))
         return 0;
+    if (material->shader < GRAPHICS3D_SHADER_UNLIT || material->shader > GRAPHICS3D_SHADER_TOON ||
+        !isfinite(material->ambient) || !isfinite(material->diffuse) ||
+        material->ambient < 0.0f || material->ambient > 1.0f ||
+        material->diffuse < 0.0f || material->diffuse > 1.0f)
+        return 0;
+    normalized_material = *material;
+    light_length = sqrtf(material->light_direction[0] * material->light_direction[0] +
+                         material->light_direction[1] * material->light_direction[1] +
+                         material->light_direction[2] * material->light_direction[2]);
+    if (material->shader != GRAPHICS3D_SHADER_UNLIT) {
+        if (!isfinite(light_length) || light_length < 1.0e-8f) return 0;
+        for (int i = 0; i < 3; ++i)
+            normalized_material.light_direction[i] /= light_length;
+    }
+    material = &normalized_material;
     for (int i = 0; i < 3; ++i) {
         if (!isfinite(tri[i].x) || !isfinite(tri[i].y) ||
             !isfinite(tri[i].inverse_z) || tri[i].inverse_z <= 0.0f ||
-            !isfinite(tri[i].u) || !isfinite(tri[i].v)) return 0;
+            !isfinite(tri[i].u) || !isfinite(tri[i].v) ||
+            !isfinite(tri[i].normal_x) || !isfinite(tri[i].normal_y) ||
+            !isfinite(tri[i].normal_z)) return 0;
     }
     area = edge(tri[0].x, tri[0].y, tri[1].x, tri[1].y,
                 tri[2].x, tri[2].y);
@@ -97,24 +163,30 @@ int graphics3d_draw_triangle(GraphicsContext *ctx, float *depth,
             float w0 = edge(tri[1].x, tri[1].y, tri[2].x, tri[2].y, px, py) / area;
             float w1 = edge(tri[2].x, tri[2].y, tri[0].x, tri[0].y, px, py) / area;
             float w2 = 1.0f - w0 - w1;
-            float inv_z, u, v;
+            float inv_z, u, v, nx, ny, nz;
             size_t offset = (size_t)y * (size_t)ctx->surface.width + (size_t)x;
-            uint32_t source;
+            uint32_t texel, source;
             if (w0 < -1.0e-6f || w1 < -1.0e-6f || w2 < -1.0e-6f) continue;
             inv_z = w0 * tri[0].inverse_z + w1 * tri[1].inverse_z + w2 * tri[2].inverse_z;
             if (!(inv_z > depth[offset])) continue;
             depth[offset] = inv_z;
-            if (texture) {
-                u = (w0 * tri[0].u * tri[0].inverse_z +
-                     w1 * tri[1].u * tri[1].inverse_z +
-                     w2 * tri[2].u * tri[2].inverse_z) / inv_z;
-                v = (w0 * tri[0].v * tri[0].inverse_z +
-                     w1 * tri[1].v * tri[1].inverse_z +
-                     w2 * tri[2].v * tri[2].inverse_z) / inv_z;
-                source = sample_texture(texture, texture_width, texture_height, u, v);
-            } else {
-                source = 0xffffffffu;
-            }
+            u = (w0 * tri[0].u * tri[0].inverse_z +
+                 w1 * tri[1].u * tri[1].inverse_z +
+                 w2 * tri[2].u * tri[2].inverse_z) / inv_z;
+            v = (w0 * tri[0].v * tri[0].inverse_z +
+                 w1 * tri[1].v * tri[1].inverse_z +
+                 w2 * tri[2].v * tri[2].inverse_z) / inv_z;
+            nx = (w0 * tri[0].normal_x * tri[0].inverse_z +
+                  w1 * tri[1].normal_x * tri[1].inverse_z +
+                  w2 * tri[2].normal_x * tri[2].inverse_z) / inv_z;
+            ny = (w0 * tri[0].normal_y * tri[0].inverse_z +
+                  w1 * tri[1].normal_y * tri[1].inverse_z +
+                  w2 * tri[2].normal_y * tri[2].inverse_z) / inv_z;
+            nz = (w0 * tri[0].normal_z * tri[0].inverse_z +
+                  w1 * tri[1].normal_z * tri[1].inverse_z +
+                  w2 * tri[2].normal_z * tri[2].inverse_z) / inv_z;
+            texel = texture ? sample_texture(texture, texture_width, texture_height, u, v) : 0xffffffffu;
+            source = shade(texel, material, nx, ny, nz);
             ctx->surface.pixels[(size_t)y * (size_t)ctx->surface.stride + (size_t)x] =
                 graphics_blend_pixel(ctx->surface.pixels[(size_t)y * (size_t)ctx->surface.stride + (size_t)x], source);
         }

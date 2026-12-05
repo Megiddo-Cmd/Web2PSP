@@ -27,6 +27,12 @@ cp examples/hello-web/scripts/game.js "$TMP/js-project/scripts/sample.js"
 cp examples/hello-web/libs/Web2PSP.js "$TMP/js-project/libs/Web2PSP.js"
 printf '%s' 'asset-ok' > "$TMP/js-project/assets/message.txt"
 cp examples/hello-web/assets/greeting.txt "$TMP/js-project/assets/greeting.txt"
+cat > "$TMP/js-project/assets/triangle.obj" <<'OBJ'
+v 0 0 0
+v 1 0 0
+v 0 1 0
+f 1 2 3
+OBJ
 cp examples/hello-web/assets/icon.bmp "$TMP/js-project/assets/sample-icon.bmp"
 cp examples/hello-web/assets/icon.bmp "$TMP/js-project/assets/icon.bmp"
 printf '%s' '.title { color: #ff0000; }' > "$TMP/js-project/styles/game.css"
@@ -56,6 +62,8 @@ PY
 "$CC" "${FLAGS[@]}" -Ithird_party/duktape -Isrc/runtime -c src/runtime/page_loader.c -o "$TMP/page_loader.o"
 "$CC" "${FLAGS[@]}" -Ithird_party/duktape -Isrc/runtime -c src/runtime/html.c -o "$TMP/html.o"
 "$CC" "${FLAGS[@]}" -Itests/psp_stubs -Ithird_party/duktape -Isrc/runtime -c src/runtime/js_runtime.c -o "$TMP/js_runtime.o"
+"$CC" "${FLAGS[@]}" -Itests/psp_stubs -Isrc/runtime -c src/runtime/storage.c -o "$TMP/storage_runtime.o"
+"$CC" "${FLAGS[@]}" -Itests/psp_stubs -Isrc/runtime -c tests/mock_psp_io.c -o "$TMP/mock_psp_io.o"
 "$CC" "${FLAGS[@]}" -Isrc/runtime -c src/runtime/graphics.c -o "$TMP/graphics.o"
 "$CC" "${FLAGS[@]}" -Isrc/runtime -c src/runtime/graphics3d.c -o "$TMP/graphics3d.o"
 "$CC" "${FLAGS[@]}" -Isrc/runtime -c src/runtime/canvas2d.c -o "$TMP/canvas2d.o"
@@ -73,7 +81,7 @@ static const uint32_t font_pixels[FONT_TEX_W*FONT_TEX_H]={0xffffffffu};
 H
 "$CC" "${FLAGS[@]}" -I"$TMP" -Isrc/runtime -c src/runtime/canvas_text.c -o "$TMP/canvas_text.o"
 "$CC" "${FLAGS[@]}" -Itests/psp_stubs -Ithird_party/duktape -Isrc/runtime -c tests/test_js_runtime.c -o "$TMP/test_js_runtime.o"
-"$CC" "$TMP/test_js_runtime.o" "$TMP/js_runtime.o" "$TMP/graphics.o" "$TMP/graphics3d.o" "$TMP/canvas2d.o" "$TMP/canvas_text.o" "$TMP/bundle_fs.o" "$TMP/page_loader.o" "$TMP/html.o" "$TMP/project_bundle.o" "$TMP/duktape.o" -lm -o "$TMP/test_js_runtime"
+"$CC" "$TMP/test_js_runtime.o" "$TMP/js_runtime.o" "$TMP/storage_runtime.o" "$TMP/mock_psp_io.o" "$TMP/graphics.o" "$TMP/graphics3d.o" "$TMP/canvas2d.o" "$TMP/canvas_text.o" "$TMP/bundle_fs.o" "$TMP/page_loader.o" "$TMP/html.o" "$TMP/project_bundle.o" "$TMP/duktape.o" -lm -o "$TMP/test_js_runtime"
 "$TMP/test_js_runtime"
 "$PYTHON" -m unittest discover -s tests -p 'test_*.py' -v
 "$PYTHON" -m py_compile scripts/*.py tests/*.py

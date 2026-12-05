@@ -50,6 +50,18 @@ class ProjectBundleTests(unittest.TestCase):
             mod.create_bundle(project, second, Path(temp) / 'two.S')
             self.assertEqual(first.read_bytes(), second.read_bytes())
 
+    def test_server_directory_can_be_excluded_from_bundle(self):
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / 'web'
+            (project / 'server').mkdir(parents=True)
+            (project / 'index.html').write_text('<p>offline</p>')
+            (project / 'server' / 'main.js').write_text('startServer()')
+            archive = Path(temp) / 'no-server.zip'
+            mod.create_bundle(project, archive, Path(temp) / 'bundle.S', include_server=False)
+            with zipfile.ZipFile(archive) as zf:
+                self.assertIn('index.html', zf.namelist())
+                self.assertNotIn('server/main.js', zf.namelist())
+
 
 if __name__ == '__main__':
     unittest.main()

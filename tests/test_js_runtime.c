@@ -56,13 +56,15 @@ int main(void) {
             "<script type=\"module\">throw new Error('module script must be skipped');</script>"
             "<script>"
             "if (loadedValue !== 42) throw new Error('external JS did not run');"
+            "var storageBefore=localStorage.length;if(window.localStorage!==localStorage)throw new Error('window localStorage alias');localStorage.setItem('runtime-test','saved');if(localStorage.getItem('runtime-test')!=='saved'||localStorage.length!==storageBefore+1||localStorage.key(0)===null)throw new Error('localStorage set/get/length/key');localStorage.removeItem('runtime-test');if(localStorage.getItem('runtime-test')!==null)throw new Error('localStorage remove');"
+            "var parsedObj=Web2PSP.parseOBJ('v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nvt 0 0\\nvt 1 0\\nvt 0 1\\nf 1/1 2/2 3/3');if(parsedObj.vertices.length!==9||parsedObj.indices.length!==3||parsedObj.uvs.length!==6)throw new Error('OBJ parser');var fileObj=Web2PSP.loadOBJ('assets/triangle.obj');if(fileObj.vertices.length!==9)throw new Error('OBJ file loader');var animation=Web2PSP.createKeyframeAnimation([{time:0,position:[0,0,0]},{time:1000,position:[10,2,0],rotation:[0,1,0]}],{loop:false}),pose=animation.sample(500);if(pose.position[0]!==5||pose.position[1]!==1||pose.rotation[1]!==0.5)throw new Error('keyframe animation');"
             "if (Web2PSP.readText('./assets/message.txt') !== 'asset-ok') throw new Error('text asset');"
             "var bytes = Web2PSP.readBytes('./assets/pixel.bin');"
             "if (bytes.length !== 4 || bytes[0] !== 0 || bytes[1] !== 255) throw new Error('binary asset');"
             "if (Web2PSP.assetSize('assets/pixel.bin') !== 4) throw new Error('asset size');"
             "Web2PSP.playWav('assets/test.wav');Web2PSP.playTone(440,.05);Web2PSP.playAudio('assets/test.wav');"
             "var canvas=document.getElementById('game');if(canvas.width!==480||canvas.height!==272)throw new Error('fixed Canvas size');var canvasRejected=false;try{canvas.width=320;}catch(e){canvasRejected=true;}if(!canvasRejected)throw new Error('Canvas resize must fail');var canvasHeightRejected=false;try{canvas.height=200;}catch(e){canvasHeightRejected=true;}if(!canvasHeightRejected)throw new Error('Canvas height resize must fail');var screenRejected=false;try{Web2PSP.setScreenSize(240,136);}catch(e){screenRejected=true;}if(!screenRejected)throw new Error('screen resize must fail');canvas.width=480;canvas.height=272;Web2PSP.setScreenSize(480,272);var ctx=canvas.getContext('2d');"
-            "var tex3d=Web2PSP.loadBMP('assets/icon.bmp'),mesh3d={vertices:[-1,-1,2,1,-1,2,0,1,2],uvs:[0,1,1,1,.5,0],indices:[0,1,2],texture:tex3d};Web2PSP.begin3D({fov:60,near:.1,far:100});Web2PSP.drawMesh3D(mesh3d);Web2PSP.drawMesh3D({vertices:mesh3d.vertices,indices:mesh3d.indices},{position:[0,0,2]});"
+            "var tex3d=Web2PSP.loadBMP('assets/icon.bmp'),mesh3d={vertices:[-1,-1,2,1,-1,2,0,1,2],uvs:[0,1,1,1,.5,0],indices:[0,1,2],texture:tex3d};Web2PSP.begin3D({fov:60,near:.1,far:100});Web2PSP.drawMesh3D(mesh3d);Web2PSP.drawMesh3D({vertices:mesh3d.vertices,indices:mesh3d.indices},{position:[0,0,2]});Web2PSP.begin3D({fov:60,near:.1,far:100});Web2PSP.drawMesh3D({vertices:[-1,-1,2,1,-1,2,0,1,2],normals:[0,0,1,0,0,1,0,0,1],material:{shader:'lambert',color:'#123456',ambient:0,diffuse:1,lightDirection:[0,0,1]}});"
             "ctx.fillStyle='#ff3300';ctx.fillRect(2,3,5,4);ctx.clearRect(2,3,1,1);"
             "ctx.strokeStyle='blue';ctx.strokeRect(10,10,3,3);"
             "var img=Web2PSP.loadBMP('assets/icon.bmp');ctx.drawImage(img,20,20);ctx.drawImage(img,100,100,4,4);ctx.drawImage(img,0,0,1,1,110,110,4,4);"
@@ -89,7 +91,8 @@ int main(void) {
             assert(pixels[10*512+10] == 0xff0000ffu);
             assert(pixels[20*512+20] == 0xffff0000u);
             assert(pixels[100*512+100] == 0xffff0000u && pixels[110*512+110] == 0xffff0000u);
-            assert(pixels[136*512+240] == 0xff808080u);
+            assert(pixels[150*512+240] == 0xff123456u);
+            assert(pixels[136*512+240] == 0xff123456u);
             assert(canvas2d_width()==480 && canvas2d_height()==272);
             assert(((pixels[30*512+30] >> 16) & 255u) > ((pixels[30*512+30]) & 255u));
             assert(((pixels[50*512+50] >> 24) & 255u) == 128u);

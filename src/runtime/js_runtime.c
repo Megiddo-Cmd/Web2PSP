@@ -5,6 +5,7 @@
 #include "graphics.h"
 #include "graphics3d.h"
 #include "audio.h"
+#include "storage.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,6 +65,61 @@ static duk_ret_t js_read_bytes(duk_context *ctx) {
     if (size) memcpy(out, data, size);
     duk_push_buffer_object(ctx, -1, 0, (duk_size_t)size, DUK_BUFOBJ_UINT8ARRAY);
     duk_remove(ctx, -2);
+    return 1;
+}
+
+static const char *js_local_storage_string(duk_context *ctx, duk_idx_t index,
+                                           duk_size_t *length) {
+    const char *value = duk_to_lstring(ctx, index, length);
+    return memchr(value, 0, *length) ? NULL : value;
+}
+
+static duk_ret_t js_local_storage_get(duk_context *ctx) {
+    char value[STORAGE_VALUE_MAX + 1];
+    duk_size_t length;
+    const char *key = js_local_storage_string(ctx, 0, &length);
+    StorageResult result;
+    if (!key) return duk_error(ctx, DUK_ERR_TYPE_ERROR, "localStorage keys cannot contain U+0000");
+    result = local_storage_get_item(key, value, sizeof(value));
+    if (result == STORAGE_NOT_FOUND) { duk_push_null(ctx); return 1; }
+    if (result != STORAGE_OK) return duk_error(ctx, DUK_ERR_ERROR, "localStorage.getItem failed (%d)", (int)result);
+    duk_push_string(ctx, value);
+    return 1;
+}
+
+static duk_ret_t js_local_storage_set(duk_context *ctx) {
+    duk_size_t key_length, value_length;
+    const char *key = js_local_storage_string(ctx, 0, &key_length);
+    const char *value = js_local_storage_string(ctx, 1, &value_length);
+    if (!key || !value) return duk_error(ctx, DUK_ERR_TYPE_ERROR, "localStorage strings cannot contain U+0000");
+    StorageResult result = local_storage_set_item(key, value);
+    if (result != STORAGE_OK) return duk_error(ctx, DUK_ERR_ERROR, "localStorage.setItem failed (%d)", (int)result);
+    return 0;
+}
+
+static duk_ret_t js_local_storage_remove(duk_context *ctx) {
+    duk_size_t length;
+    const char *key = js_local_storage_string(ctx, 0, &length);
+    if (!key) return duk_error(ctx, DUK_ERR_TYPE_ERROR, "localStorage keys cannot contain U+0000");
+    StorageResult result = local_storage_remove_item(key);
+    if (result != STORAGE_OK) return duk_error(ctx, DUK_ERR_ERROR, "localStorage.removeItem failed (%d)", (int)result);
+    return 0;
+}
+
+static duk_ret_t js_local_storage_clear(duk_context *ctx) {
+    StorageResult result = local_storage_clear();
+    if (result != STORAGE_OK) return duk_error(ctx, DUK_ERR_ERROR, "localStorage.clear failed (%d)", (int)result);
+    return 0;
+}
+
+static duk_ret_t js_local_storage_length(duk_context *ctx) {
+    duk_push_number(ctx, (duk_double_t)local_storage_length());
+    return 1;
+}
+
+static duk_ret_t js_local_storage_key(duk_context *ctx) {
+    const char *key = local_storage_key(duk_to_uint(ctx, 0));
+    if (key) duk_push_string(ctx, key); else duk_push_null(ctx);
     return 1;
 }
 
@@ -223,22 +279,25 @@ static duk_ret_t js_load_bmp(duk_context *ctx)
 }
 #define JS3D_MAX_VERTICES 128
 #define JS3D_MAX_INDICES 384
-typedef struct { float x,y,z,u,v; } Js3DPoint;
+typedef struct { float x,y,z,u,v,nx,ny,nz; } Js3DPoint;
 static int js3d_read_array(duk_context *ctx,duk_idx_t idx,float *out,size_t capacity,size_t *count){duk_size_t n;if(!duk_is_array(ctx,idx))return 0;n=duk_get_length(ctx,idx);if((size_t)n>capacity)return 0;for(duk_uarridx_t i=0;i<n;i++){double v;duk_get_prop_index(ctx,idx,i);if(!duk_is_number(ctx,-1)){duk_pop(ctx);return 0;}v=duk_get_number(ctx,-1);duk_pop(ctx);if(!isfinite(v)||fabs(v)>1000000.0)return 0;out[i]=(float)v;}*count=(size_t)n;return 1;}
 static int js3d_read_vec3(duk_context *ctx,duk_idx_t object,const char *key,float out[3],const float defaults[3]){float values[3];size_t n=0;object=duk_normalize_index(ctx,object);duk_get_prop_string(ctx,object,key);if(duk_is_undefined(ctx,-1)){duk_pop(ctx);memcpy(out,defaults,3*sizeof(float));return 1;}if(!js3d_read_array(ctx,-1,values,3,&n)||n!=3){duk_pop(ctx);return 0;}duk_pop(ctx);memcpy(out,values,3*sizeof(float));return 1;}
 static int js3d_get_number(duk_context *ctx,duk_idx_t object,const char *key,float *value){object=duk_normalize_index(ctx,object);duk_get_prop_string(ctx,object,key);if(duk_is_undefined(ctx,-1)){duk_pop(ctx);return 0;}if(!duk_is_number(ctx,-1)||!isfinite(duk_get_number(ctx,-1))){duk_pop(ctx);return -1;}*value=(float)duk_get_number(ctx,-1);duk_pop(ctx);return 1;}
+static int js3d_read_material(duk_context *ctx,duk_idx_t mesh,Graphics3DMaterial *m){const float default_light[3]={0,0,-1};int result;mesh=duk_normalize_index(ctx,mesh);m->color=0xffffffffu;m->light_color=0xffffffffu;m->shader=GRAPHICS3D_SHADER_UNLIT;m->ambient=0.2f;m->diffuse=0.8f;memcpy(m->light_direction,default_light,sizeof(default_light));duk_get_prop_string(ctx,mesh,"material");if(duk_is_undefined(ctx,-1)||duk_is_null(ctx,-1)){duk_pop(ctx);return 1;}if(!duk_is_object(ctx,-1)){duk_pop(ctx);return 0;}{duk_idx_t obj=duk_normalize_index(ctx,-1);duk_get_prop_string(ctx,obj,"shader");if(!duk_is_undefined(ctx,-1)){const char*s=duk_safe_to_string(ctx,-1);if(!strcmp(s,"unlit"))m->shader=GRAPHICS3D_SHADER_UNLIT;else if(!strcmp(s,"lambert"))m->shader=GRAPHICS3D_SHADER_LAMBERT;else if(!strcmp(s,"toon"))m->shader=GRAPHICS3D_SHADER_TOON;else{duk_pop_2(ctx);return 0;}}duk_pop(ctx);duk_get_prop_string(ctx,obj,"color");if(!duk_is_undefined(ctx,-1))m->color=css_color(duk_safe_to_string(ctx,-1));duk_pop(ctx);duk_get_prop_string(ctx,obj,"lightColor");if(!duk_is_undefined(ctx,-1))m->light_color=css_color(duk_safe_to_string(ctx,-1));duk_pop(ctx);result=js3d_get_number(ctx,obj,"ambient",&m->ambient);if(result<0){duk_pop(ctx);return 0;}result=js3d_get_number(ctx,obj,"diffuse",&m->diffuse);if(result<0){duk_pop(ctx);return 0;}if(!js3d_read_vec3(ctx,obj,"lightDirection",m->light_direction,default_light)){duk_pop(ctx);return 0;}duk_pop(ctx);}return m->ambient>=0.0f&&m->ambient<=1.0f&&m->diffuse>=0.0f&&m->diffuse<=1.0f;}
 static duk_ret_t js_begin_3d(duk_context *ctx){JsRuntime*r=runtime_from_ctx(ctx);float fov=60.0f,near_plane=0.1f,far_plane=100.0f,camera[3]={0,0,0};uint32_t clear=0;if(duk_is_object(ctx,0)){int got;got=js3d_get_number(ctx,0,"fov",&fov);if(got<0)return duk_error(ctx,DUK_ERR_TYPE_ERROR,"begin3D fov must be numeric");got=js3d_get_number(ctx,0,"near",&near_plane);if(got<0)return duk_error(ctx,DUK_ERR_TYPE_ERROR,"begin3D near must be numeric");got=js3d_get_number(ctx,0,"far",&far_plane);if(got<0)return duk_error(ctx,DUK_ERR_TYPE_ERROR,"begin3D far must be numeric");{const float zero[3]={0,0,0};if(!js3d_read_vec3(ctx,0,"camera",camera,zero))return duk_error(ctx,DUK_ERR_TYPE_ERROR,"begin3D camera must be [x,y,z]");}duk_get_prop_string(ctx,0,"clearColor");if(!duk_is_undefined(ctx,-1))clear=css_color(duk_safe_to_string(ctx,-1));duk_pop(ctx);}if(!(fov>=20.0f&&fov<=120.0f&&near_plane>=0.01f&&near_plane<far_plane&&far_plane<=10000.0f))return duk_error(ctx,DUK_ERR_RANGE_ERROR,"begin3D expects fov 20-120, near >= 0.01, and far > near (max 10000)");r->camera_x=camera[0];r->camera_y=camera[1];r->camera_z=camera[2];r->camera_fov=fov;r->camera_near=near_plane;r->camera_far=far_plane;graphics_clear(canvas2d_context(),clear);graphics3d_clear_depth(r->depth_buffer,(size_t)CANVAS2D_WIDTH*CANVAS2D_HEIGHT);r->graphics3d_active=1;return 0;}
-static int js3d_clip_plane(const Js3DPoint *in,int count,Js3DPoint *out,float plane,int keep_greater){int n=0;for(int i=0;i<count;i++){const Js3DPoint *a=&in[(i+count-1)%count],*b=&in[i];int ina=keep_greater?a->z>=plane:a->z<=plane,inb=keep_greater?b->z>=plane:b->z<=plane;if(ina!=inb){float t=(plane-a->z)/(b->z-a->z);Js3DPoint p;p.x=a->x+(b->x-a->x)*t;p.y=a->y+(b->y-a->y)*t;p.z=plane;p.u=a->u+(b->u-a->u)*t;p.v=a->v+(b->v-a->v)*t;if(n<8)out[n++]=p;}if(inb&&n<8)out[n++]=*b;}return n;}
-static duk_ret_t js_draw_mesh_3d(duk_context *ctx){JsRuntime*r=runtime_from_ctx(ctx);duk_idx_t mesh=duk_normalize_index(ctx,0);float packed[JS3D_MAX_VERTICES*3],uv[JS3D_MAX_VERTICES*2],index_values[JS3D_MAX_INDICES];unsigned indices[JS3D_MAX_INDICES];Js3DPoint points[JS3D_MAX_VERTICES],a[8],b[8];size_t npos=0,nuv=0,nidx=0;int vertex_count,index_count;float pos[3]={0,0,0},rot[3]={0,0,0},scale[3]={1,1,1};const uint32_t*texture=NULL;int tw=0,th=0;duk_size_t texture_bytes=0;void*texture_data=NULL;float cx,sx,cy,sy,cz,sz;double focal;
+static int js3d_clip_plane(const Js3DPoint *in,int count,Js3DPoint *out,float plane,int keep_greater){int n=0;for(int i=0;i<count;i++){const Js3DPoint *a=&in[(i+count-1)%count],*b=&in[i];int ina=keep_greater?a->z>=plane:a->z<=plane,inb=keep_greater?b->z>=plane:b->z<=plane;if(ina!=inb){float t=(plane-a->z)/(b->z-a->z);Js3DPoint p;p.x=a->x+(b->x-a->x)*t;p.y=a->y+(b->y-a->y)*t;p.z=plane;p.u=a->u+(b->u-a->u)*t;p.v=a->v+(b->v-a->v)*t;p.nx=a->nx+(b->nx-a->nx)*t;p.ny=a->ny+(b->ny-a->ny)*t;p.nz=a->nz+(b->nz-a->nz)*t;if(n<8)out[n++]=p;}if(inb&&n<8)out[n++]=*b;}return n;}
+static duk_ret_t js_draw_mesh_3d(duk_context *ctx){JsRuntime*r=runtime_from_ctx(ctx);duk_idx_t mesh=duk_normalize_index(ctx,0);float packed[JS3D_MAX_VERTICES*3],uv[JS3D_MAX_VERTICES*2],normal_values[JS3D_MAX_VERTICES*3],index_values[JS3D_MAX_INDICES];unsigned indices[JS3D_MAX_INDICES];Js3DPoint points[JS3D_MAX_VERTICES],a[8],b[8];size_t npos=0,nuv=0,nnormal=0,nidx=0;int vertex_count,index_count;float pos[3]={0,0,0},rot[3]={0,0,0},scale[3]={1,1,1};const uint32_t*texture=NULL;int tw=0,th=0;duk_size_t texture_bytes=0;void*texture_data=NULL;float cx,sx,cy,sy,cz,sz;double focal;Graphics3DMaterial material={0xffffffffu,0xffffffffu,GRAPHICS3D_SHADER_UNLIT,0.2f,0.8f,{0,0,-1}};
     if(!r->graphics3d_active)return duk_error(ctx,DUK_ERR_ERROR,"call Web2PSP.begin3D before drawMesh3D");
     if(!duk_is_object(ctx,mesh))return duk_error(ctx,DUK_ERR_TYPE_ERROR,"drawMesh3D expects a mesh object");
     duk_get_prop_string(ctx,mesh,"vertices");if(!js3d_read_array(ctx,-1,packed,sizeof(packed)/sizeof(packed[0]),&npos)){duk_pop(ctx);return duk_error(ctx,DUK_ERR_TYPE_ERROR,"mesh.vertices must be a numeric array of at most 128 xyz vertices");}duk_pop(ctx);if(!npos||npos%3)return duk_error(ctx,DUK_ERR_RANGE_ERROR,"mesh.vertices length must be a positive multiple of 3");vertex_count=(int)(npos/3);
     duk_get_prop_string(ctx,mesh,"uvs");if(!duk_is_undefined(ctx,-1)&&!duk_is_null(ctx,-1)){if(!js3d_read_array(ctx,-1,uv,sizeof(uv)/sizeof(uv[0]),&nuv)){duk_pop(ctx);return duk_error(ctx,DUK_ERR_TYPE_ERROR,"mesh.uvs must be a numeric array");}if(nuv!=(size_t)vertex_count*2){duk_pop(ctx);return duk_error(ctx,DUK_ERR_RANGE_ERROR,"mesh.uvs must contain one uv pair per vertex");}}duk_pop(ctx);
+    duk_get_prop_string(ctx,mesh,"normals");if(!duk_is_undefined(ctx,-1)&&!duk_is_null(ctx,-1)){if(!js3d_read_array(ctx,-1,normal_values,sizeof(normal_values)/sizeof(normal_values[0]),&nnormal)){duk_pop(ctx);return duk_error(ctx,DUK_ERR_TYPE_ERROR,"mesh.normals must be a numeric array");}if(nnormal!=(size_t)vertex_count*3){duk_pop(ctx);return duk_error(ctx,DUK_ERR_RANGE_ERROR,"mesh.normals must contain one xyz normal per vertex");}}duk_pop(ctx);
     duk_get_prop_string(ctx,mesh,"indices");if(duk_is_undefined(ctx,-1)||duk_is_null(ctx,-1)){duk_pop(ctx);if(vertex_count%3)return duk_error(ctx,DUK_ERR_RANGE_ERROR,"unindexed mesh vertices must form triangles");index_count=vertex_count;for(int i=0;i<index_count;i++)indices[i]=(unsigned)i;}else{if(!js3d_read_array(ctx,-1,index_values,JS3D_MAX_INDICES,&nidx)){duk_pop(ctx);return duk_error(ctx,DUK_ERR_TYPE_ERROR,"mesh.indices must be a numeric array of at most 384 indices");}duk_pop(ctx);if(!nidx||nidx%3)return duk_error(ctx,DUK_ERR_RANGE_ERROR,"mesh.indices length must be a positive multiple of 3");index_count=(int)nidx;for(int i=0;i<index_count;i++){float v=index_values[i];if(v<0||v>=vertex_count||floorf(v)!=v)return duk_error(ctx,DUK_ERR_RANGE_ERROR,"mesh index is outside the vertex array");indices[i]=(unsigned)v;}}
     duk_get_prop_string(ctx,mesh,"texture");if(!duk_is_undefined(ctx,-1)&&!duk_is_null(ctx,-1)){duk_idx_t tex=duk_normalize_index(ctx,-1);if(!duk_is_object(ctx,tex)){duk_pop(ctx);return duk_error(ctx,DUK_ERR_TYPE_ERROR,"mesh.texture must be returned by Web2PSP.loadBMP");}duk_get_prop_string(ctx,tex,"width");tw=duk_get_int(ctx,-1);duk_pop(ctx);duk_get_prop_string(ctx,tex,"height");th=duk_get_int(ctx,-1);duk_pop(ctx);duk_get_prop_string(ctx,tex,"pixels");texture_data=duk_get_buffer_data(ctx,-1,&texture_bytes);duk_pop(ctx);if(!texture_data||tw<=0||th<=0||tw>512||th>512||texture_bytes<(duk_size_t)((size_t)tw*th*sizeof(uint32_t))){duk_pop(ctx);return duk_error(ctx,DUK_ERR_TYPE_ERROR,"mesh.texture must be a valid BMP image from Web2PSP.loadBMP");}texture=(const uint32_t*)texture_data;}duk_pop(ctx);
+    if(!js3d_read_material(ctx,mesh,&material))return duk_error(ctx,DUK_ERR_TYPE_ERROR,"mesh.material has an invalid shader, color, light, or intensity");
     if(duk_get_top(ctx)>1&&!duk_is_undefined(ctx,1)&&!duk_is_null(ctx,1)){const float zero[3]={0,0,0},one[3]={1,1,1};if(!duk_is_object(ctx,1))return duk_error(ctx,DUK_ERR_TYPE_ERROR,"drawMesh3D transform must be an object");if(!js3d_read_vec3(ctx,1,"position",pos,zero)||!js3d_read_vec3(ctx,1,"rotation",rot,zero)||!js3d_read_vec3(ctx,1,"scale",scale,one))return duk_error(ctx,DUK_ERR_TYPE_ERROR,"transform position, rotation, and scale must be 3-number arrays");}
-    cx=cosf(rot[0]);sx=sinf(rot[0]);cy=cosf(rot[1]);sy=sinf(rot[1]);cz=cosf(rot[2]);sz=sinf(rot[2]);for(int i=0;i<vertex_count;i++){float x=packed[i*3]*scale[0],y=packed[i*3+1]*scale[1],z=packed[i*3+2]*scale[2],y1=y*cx-z*sx,z1=y*sx+z*cx,x2=x*cy+z1*sy,z2=-x*sy+z1*cy,x3=x2*cz-y1*sz,y3=x2*sz+y1*cz;points[i].x=x3+pos[0]-r->camera_x;points[i].y=y3+pos[1]-r->camera_y;points[i].z=z2+pos[2]-r->camera_z;points[i].u=nuv?uv[i*2]:0.0f;points[i].v=nuv?uv[i*2+1]:0.0f;}
-    focal=(double)CANVAS2D_HEIGHT*0.5/tan((double)r->camera_fov*0.008726646259971648);for(int t=0;t<index_count;t+=3){Js3DPoint tri[3]={points[indices[t]],points[indices[t+1]],points[indices[t+2]]};int count=js3d_clip_plane(tri,3,a,r->camera_near,1);count=js3d_clip_plane(a,count,b,r->camera_far,0);for(int k=1;k+1<count;k++){Js3DPoint*src[3]={&b[0],&b[k],&b[k+1]};Graphics3DVertex projected[3];for(int q=0;q<3;q++){projected[q].x=(float)(CANVAS2D_WIDTH*0.5+src[q]->x*focal/src[q]->z);projected[q].y=(float)(CANVAS2D_HEIGHT*0.5-src[q]->y*focal/src[q]->z);projected[q].inverse_z=1.0f/src[q]->z;projected[q].u=src[q]->u;projected[q].v=src[q]->v;}if(!graphics3d_draw_triangle(canvas2d_context(),r->depth_buffer,(size_t)CANVAS2D_WIDTH*CANVAS2D_HEIGHT,projected,texture,tw,th))return duk_error(ctx,DUK_ERR_ERROR,"3D triangle rasterization failed");}}
+    cx=cosf(rot[0]);sx=sinf(rot[0]);cy=cosf(rot[1]);sy=sinf(rot[1]);cz=cosf(rot[2]);sz=sinf(rot[2]);for(int i=0;i<vertex_count;i++){float x=packed[i*3]*scale[0],y=packed[i*3+1]*scale[1],z=packed[i*3+2]*scale[2],y1=y*cx-z*sx,z1=y*sx+z*cx,x2=x*cy+z1*sy,z2=-x*sy+z1*cy,x3=x2*cz-y1*sz,y3=x2*sz+y1*cz;float nx=0.0f,ny=0.0f,nz=0.0f;if(nnormal){float n0=scale[0]!=0.0f?normal_values[i*3]/scale[0]:0.0f,n1=scale[1]!=0.0f?normal_values[i*3+1]/scale[1]:0.0f,n2=scale[2]!=0.0f?normal_values[i*3+2]/scale[2]:0.0f,ny1=n1*cx-n2*sx,nz1=n1*sx+n2*cx,nx2=n0*cy+nz1*sy,nz2=-n0*sy+nz1*cy;nx=nx2*cz-ny1*sz;ny=nx2*sz+ny1*cz;nz=nz2;}points[i].x=x3+pos[0]-r->camera_x;points[i].y=y3+pos[1]-r->camera_y;points[i].z=z2+pos[2]-r->camera_z;points[i].u=nuv?uv[i*2]:0.0f;points[i].v=nuv?uv[i*2+1]:0.0f;points[i].nx=nx;points[i].ny=ny;points[i].nz=nz;}
+    focal=(double)CANVAS2D_HEIGHT*0.5/tan((double)r->camera_fov*0.008726646259971648);for(int t=0;t<index_count;t+=3){Js3DPoint tri[3]={points[indices[t]],points[indices[t+1]],points[indices[t+2]]};if(!nnormal){float ux=tri[1].x-tri[0].x,uy=tri[1].y-tri[0].y,uz=tri[1].z-tri[0].z,vx=tri[2].x-tri[0].x,vy=tri[2].y-tri[0].y,vz=tri[2].z-tri[0].z,nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,length=sqrtf(nx*nx+ny*ny+nz*nz);if(length>1.0e-8f){nx/=length;ny/=length;nz/=length;}for(int j=0;j<3;j++){tri[j].nx=nx;tri[j].ny=ny;tri[j].nz=nz;}}int count=js3d_clip_plane(tri,3,a,r->camera_near,1);count=js3d_clip_plane(a,count,b,r->camera_far,0);for(int k=1;k+1<count;k++){Js3DPoint*src[3]={&b[0],&b[k],&b[k+1]};Graphics3DVertex projected[3];for(int q=0;q<3;q++){projected[q].x=(float)(CANVAS2D_WIDTH*0.5+src[q]->x*focal/src[q]->z);projected[q].y=(float)(CANVAS2D_HEIGHT*0.5-src[q]->y*focal/src[q]->z);projected[q].inverse_z=1.0f/src[q]->z;projected[q].u=src[q]->u;projected[q].v=src[q]->v;projected[q].normal_x=src[q]->nx;projected[q].normal_y=src[q]->ny;projected[q].normal_z=src[q]->nz;}if(!graphics3d_draw_triangle(canvas2d_context(),r->depth_buffer,(size_t)CANVAS2D_WIDTH*CANVAS2D_HEIGHT,projected,texture,tw,th,&material))return duk_error(ctx,DUK_ERR_ERROR,"3D triangle rasterization failed");}}
     return 0;}
 
 static duk_ret_t canvas_draw_image(duk_context *ctx)
@@ -317,6 +376,17 @@ JsRuntime *js_runtime_create(const ProjectBundle *bundle) {
     duk_put_global_string(ctx, "Web2PSP");
 
     duk_push_object(ctx);
+    put_function(ctx, -1, "getItem", js_local_storage_get, 1);
+    put_function(ctx, -1, "setItem", js_local_storage_set, 2);
+    put_function(ctx, -1, "removeItem", js_local_storage_remove, 1);
+    put_function(ctx, -1, "clear", js_local_storage_clear, 0);
+    put_function(ctx, -1, "key", js_local_storage_key, 1);
+    duk_push_string(ctx, "length");
+    duk_push_c_function(ctx, js_local_storage_length, 0);
+    duk_def_prop(ctx, -3, DUK_DEFPROP_HAVE_GETTER);
+    duk_put_global_string(ctx, "localStorage");
+
+    duk_push_object(ctx);
     put_function(ctx, -1, "getElementById", document_get_element, 1);
     put_event_methods(ctx,-1);
     duk_push_object(ctx);
@@ -327,7 +397,7 @@ JsRuntime *js_runtime_create(const ProjectBundle *bundle) {
     duk_put_prop_string(ctx,-2,"body");
     duk_put_global_string(ctx, "document");
 
-    duk_push_object(ctx);put_event_methods(ctx,-1);duk_get_global_string(ctx,"document");duk_put_prop_string(ctx,-2,"document");
+    duk_push_object(ctx);put_event_methods(ctx,-1);duk_get_global_string(ctx,"document");duk_put_prop_string(ctx,-2,"document");duk_get_global_string(ctx,"localStorage");duk_put_prop_string(ctx,-2,"localStorage");
     duk_push_c_function(ctx,js_audio_context_ctor,0);duk_put_prop_string(ctx,-2,"AudioContext");
     duk_push_c_function(ctx,js_audio_context_ctor,0);duk_put_prop_string(ctx,-2,"webkitAudioContext");
     put_timer_method(ctx,-1,"setTimeout",0);put_timer_method(ctx,-1,"setInterval",1);put_clear_method(ctx,-1,"clearTimeout");put_clear_method(ctx,-1,"clearInterval");put_timer_method(ctx,-1,"requestAnimationFrame",0);put_clear_method(ctx,-1,"cancelAnimationFrame");duk_put_global_string(ctx,"window");

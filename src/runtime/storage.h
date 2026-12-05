@@ -20,9 +20,8 @@ StorageResult storage_remove(const char *key);
 StorageResult storage_flush(void);
 StorageResult storage_clear(void);
 /* localStorage-shaped synchronous C facade: setItem persists before returning;
- * get_item returns STORAGE_NOT_FOUND (the JS null equivalent) for missing keys.
- * Strings are NUL-terminated UTF-8; embedded U+0000 is not representable here.
- * This is not a JavaScript engine or a JS global binding. */
+ * get_item returns STORAGE_NOT_FOUND (mapped to JS null) for missing keys.
+ * Strings are NUL-terminated UTF-8; embedded U+0000 is rejected by the JS bridge. */
 StorageResult local_storage_set_item(const char *key, const char *value);
 StorageResult local_storage_get_item(const char *key, char *value, size_t capacity);
 StorageResult local_storage_remove_item(const char *key);

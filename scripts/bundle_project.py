@@ -13,11 +13,13 @@ EXCLUDED_DIRS = {'.git', 'node_modules', '__pycache__', '.venv', 'venv', 'output
 MANIFEST = '__web2psp__/manifest.json'
 
 
-def project_files(root: Path) -> list[Path]:
+def project_files(root: Path, include_server: bool = True) -> list[Path]:
     result = []
     for path in root.rglob('*'):
         rel = path.relative_to(root)
         if any(part in EXCLUDED_DIRS for part in rel.parts):
+            continue
+        if not include_server and rel.parts and rel.parts[0] == 'server':
             continue
         if path.is_symlink() or not path.is_file():
             continue
@@ -28,11 +30,12 @@ def project_files(root: Path) -> list[Path]:
     return sorted(result, key=lambda p: p.relative_to(root).as_posix())
 
 
-def create_bundle(project: Path, archive: Path, assembly: Path) -> tuple[int, int]:
+def create_bundle(project: Path, archive: Path, assembly: Path,
+                  include_server: bool = True) -> tuple[int, int]:
     root = project.resolve(strict=True)
     if not root.is_dir():
         raise ValueError('project must be a directory')
-    paths = project_files(root)
+    paths = project_files(root, include_server=include_server)
     records = []
     payloads = []
     for path in paths:
@@ -73,9 +76,11 @@ def main() -> int:
     ap.add_argument('project', type=Path)
     ap.add_argument('--archive', required=True, type=Path)
     ap.add_argument('--assembly', required=True, type=Path)
+    ap.add_argument('--include-server', choices=('yes', 'no'), default='yes')
     args = ap.parse_args()
     try:
-        count, size = create_bundle(args.project, args.archive, args.assembly)
+        count, size = create_bundle(args.project, args.archive, args.assembly,
+                                    include_server=args.include_server == 'yes')
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         ap.error(str(exc))
     print(f'Bundled {count} project files into {args.archive} ({size} bytes, ZIP_STORED); assets are embedded in EBOOT.')

@@ -16,7 +16,26 @@ else echo "ERROR: set WEB2PSP_FONT to a Unicode TTF/OTF/TTC font file." >&2; exi
 python3 -c 'from PIL import Image,ImageFont' || { echo "ERROR: host Python Pillow is required to rasterize page glyphs." >&2; exit 2; }
 BUILD="$(mktemp -d "$RESOURCE_DIR/.build.XXXXXXXX")"
 echo "Build work directory: $BUILD"
-python3 "$ROOT/scripts/bundle_project.py" "$PROJECT" --archive "$BUILD/project.bundle.zip" --assembly "$BUILD/project_bundle.S"
+INCLUDE_SERVER="${WEB2PSP_INCLUDE_SERVER:-no}"
+OFFLINE="${WEB2PSP_OFFLINE:-0}"
+PACK_PROJECT="$PROJECT"
+if [[ -d "$PROJECT/node_modules" ]]; then
+  command -v node >/dev/null 2>&1 || { echo "ERROR: Node.js is required to precompile local node_modules dependencies." >&2; exit 2; }
+  node "$ROOT/scripts/precompile_project.js" "$PROJECT" "$BUILD/project" "$INCLUDE_SERVER"
+  PACK_PROJECT="$BUILD/project"
+elif [[ "$OFFLINE" == 1 ]]; then
+  python3 - "$PROJECT" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+remote = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']\s*(?:https?:)?//', re.I)
+for html in root.rglob('*.html'):
+    if {'node_modules', '.git', 'output'} & set(html.relative_to(root).parts):
+        continue
+    if remote.search(html.read_text(encoding='utf-8', errors='replace')):
+        raise SystemExit(f'ERROR: --offline forbids remote script/CDN references: {html}')
+PY
+fi
+python3 "$ROOT/scripts/bundle_project.py" "$PACK_PROJECT" --archive "$BUILD/project.bundle.zip" --assembly "$BUILD/project_bundle.S" --include-server "$INCLUDE_SERVER"
 python3 "$ROOT/scripts/font_pack.py" "$PROJECT/index.html" --font "$FONT" --out-dir "$BUILD"
 python3 "$ROOT/scripts/save_id.py" "$PROJECT" --header "$BUILD/project_data.h"
 python3 "$ROOT/scripts/input_config.py" --project-input "$PROJECT/input.json" --out "$BUILD/input_profile.h"
@@ -39,10 +58,12 @@ sha256sum "$RESOURCE_DIR/EBOOT.PBP" > "$RESOURCE_DIR/EBOOT.PBP.sha256"
   echo "EBOOT: $RESOURCE_DIR/EBOOT.PBP"
   echo "Font: $FONT"
   echo 'The ZIP_STORED project archive and Duktape engine are embedded in EBOOT; classic inline/relative scripts execute and local CSS files are applied.'
+  echo "--offline: $OFFLINE; local node_modules precompile: $([[ -d "$PROJECT/node_modules" ]] && echo yes || echo no); server/ files included as inert bundle data: $INCLUDE_SERVER."
   echo 'Implemented JS subset: Canvas 2D rectangles, paths (arc/ellipse/fill), gradients, fillText, BMP drawImage with scaling/cropping, fixed 480x272 Canvas sizing, bounded timers, PSP keyboard and raw button events, Web2PSP.js dynamic button-to-action mapping, Web2PSP audio playback/microphone capture, and a basic synchronous Web Audio oscillator/gain subset.'
   echo 'Audio supports PCM WAV resampling plus memory-decoded MP3/Ogg Vorbis, subject to the decoder PCM memory cap. Microphone capture depends on compatible PSP hardware/accessory and can fail at runtime. Canvas is rendered 1:1 at a fixed 480x272 size; alternate Canvas and screen dimensions are rejected.'
   echo 'WebGL/Three.js, CDN/network script loading, full DOM/browser event loop, Canvas transforms, PNG/JPEG/GIF decoding, and full browser Web Audio scheduling/graphs remain unsupported.'
-  echo 'Software 3D subset: CPU perspective triangles, model transform, near/far clipping, inverse-depth buffering and bilinear uncompressed BMP texturing via Web2PSP.begin3D/drawMesh3D; see docs/3d-rendering.md. PSP target behavior is not tested here.'
+  echo 'Software 3D subset: CPU perspective triangles, model transform, near/far clipping, inverse-depth buffering, Lambert/toon/unlit shading, materials, bilinear uncompressed BMP texturing, OBJ loading and keyframe transform helpers; see docs/3d-rendering.md. PSP target behavior is not tested here.'
+  echo 'Node.js server processes cannot run on PSP; optional server/ files are embedded only as data. A reachable external HTTP server and protocol are needed for Wi-Fi remote saves.'
   echo "PPSSPP runtime test: run $RESOURCE_DIR/EBOOT.PBP in PPSSPP; emulator is not invoked automatically."
 } > "$RESOURCE_DIR/build-report.txt"
 rm -rf "$BUILD"

@@ -172,4 +172,111 @@
     if (!(mapper instanceof InputMapper)) throw new TypeError("first argument must be an InputMapper");
     return mapper.convertInput(mapping);
   };
+
+  function objIndex(value, length) {
+    var n = parseInt(value, 10);
+    if (!n || !isFinite(n)) throw new Error("OBJ index must be a non-zero integer");
+    n = n > 0 ? n - 1 : length + n;
+    if (n < 0 || n >= length) throw new Error("OBJ index is outside its source array");
+    return n;
+  }
+
+  api.parseOBJ = function (source, options) {
+    var positions = [], texcoords = [], sourceNormals = [];
+    var vertices = [], uvs = [], normals = [], indices = [], lookup = {};
+    var lines = String(source || "").split(/\r?\n/);
+    function resolveVertex(token) {
+      var parts = token.split("/"), pi = objIndex(parts[0], positions.length);
+      var ti = parts.length > 1 && parts[1] ? objIndex(parts[1], texcoords.length) : -1;
+      var ni = parts.length > 2 && parts[2] ? objIndex(parts[2], sourceNormals.length) : -1;
+      var key = pi + "/" + ti + "/" + ni, index = lookup[key];
+      if (typeof index !== "number") {
+        if (vertices.length / 3 >= 128) throw new Error("OBJ exceeds the 128-vertex runtime limit");
+        index = vertices.length / 3;
+        lookup[key] = index;
+        vertices.push(positions[pi][0], positions[pi][1], positions[pi][2]);
+        uvs.push(ti >= 0 ? texcoords[ti][0] : 0, ti >= 0 ? texcoords[ti][1] : 0);
+        normals.push(ni >= 0 ? sourceNormals[ni][0] : 0,
+                     ni >= 0 ? sourceNormals[ni][1] : 0,
+                     ni >= 0 ? sourceNormals[ni][2] : 0);
+      }
+      return index;
+    }
+    for (var lineNo = 0; lineNo < lines.length; lineNo++) {
+      var line = lines[lineNo].replace(/#.*/, "").replace(/^\s+|\s+$/g, "");
+      if (!line) continue;
+      var fields = line.split(/\s+/), values = [];
+      if (fields[0] === "v" || fields[0] === "vt" || fields[0] === "vn") {
+        for (var f = 1; f < fields.length; f++) {
+          var n = Number(fields[f]);
+          if (!isFinite(n)) throw new Error("Invalid OBJ number at line " + (lineNo + 1));
+          values.push(n);
+        }
+        if (fields[0] === "v" && values.length >= 3) positions.push(values);
+        else if (fields[0] === "vt" && values.length >= 2) texcoords.push(values);
+        else if (fields[0] === "vn" && values.length >= 3) sourceNormals.push(values);
+      } else if (fields[0] === "f") {
+        if (fields.length < 4) throw new Error("OBJ face requires at least 3 vertices");
+        var face = [];
+        for (var v = 1; v < fields.length; v++) face.push(resolveVertex(fields[v]));
+        for (var t = 1; t + 1 < face.length; t++) {
+          if (indices.length >= 384) throw new Error("OBJ exceeds the 384-index runtime limit");
+          indices.push(face[0], face[t], face[t + 1]);
+        }
+      }
+    }
+    if (!vertices.length || !indices.length) throw new Error("OBJ has no supported triangle faces");
+    var mesh = { vertices: vertices, uvs: uvs, normals: normals, indices: indices };
+    if (options && options.material) mesh.material = options.material;
+    return mesh;
+  };
+
+  api.loadOBJ = function (path, options) {
+    if (typeof api.readText !== "function") throw new Error("Web2PSP.readText is unavailable");
+    return api.parseOBJ(api.readText(path), options);
+  };
+
+  api.createKeyframeAnimation = function (keyframes, options) {
+    if (!keyframes || !keyframes.length) throw new Error("keyframes must be a non-empty array");
+    options = options || {};
+    var frames = keyframes.slice(0).sort(function (a, b) { return a.time - b.time; });
+    for (var i = 0; i < frames.length; i++) {
+      if (!isFinite(frames[i].time) || frames[i].time < 0 ||
+          (i && frames[i].time <= frames[i - 1].time)) throw new Error("keyframe times must be unique increasing non-negative numbers");
+    }
+    var lastTime = frames[frames.length - 1].time;
+    var duration = options.duration === undefined ? lastTime : Number(options.duration);
+    if (!(duration > 0)) duration = 1;
+    if (!isFinite(duration) || duration < lastTime) throw new Error("animation duration must cover all keyframes");
+    var loop = options.loop !== false;
+    function vector(frame, key, fallback) { return frame[key] || fallback; }
+    function sample(time) {
+      time = Number(time);
+      if (!isFinite(time)) throw new Error("animation time must be finite");
+      if (loop) time = ((time % duration) + duration) % duration;
+      else if (time < 0) time = 0;
+      else if (time > duration) time = duration;
+      var left = frames[0], right = frames[frames.length - 1];
+      if (time <= frames[0].time) right = left;
+      else if (time >= lastTime) left = right;
+      else {
+      for (var j = 0; j + 1 < frames.length; j++) {
+        if (time >= frames[j].time && time <= frames[j + 1].time) {
+          left = frames[j]; right = frames[j + 1]; break;
+        }
+      }
+      }
+      var span = right.time - left.time;
+      var t = span > 0 ? (time - left.time) / span : 0;
+      function blend(key, fallback) {
+        var a = vector(left, key, fallback), b = vector(right, key, a), out = [];
+        for (var k = 0; k < 3; k++) out[k] = Number(a[k]) + (Number(b[k]) - Number(a[k])) * t;
+        return out;
+      }
+      return { position: blend("position", [0, 0, 0]),
+               rotation: blend("rotation", [0, 0, 0]),
+               scale: blend("scale", [1, 1, 1]) };
+    }
+    return { duration: duration, loop: loop, sample: sample };
+  };
 }(this));

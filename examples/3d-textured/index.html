@@ -2,20 +2,29 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Web2PSP textured 3D demo</title>
+  <title>Web2PSP CPU 3D demo</title>
 </head>
 <body>
   <canvas id="screen" width="480" height="272"></canvas>
+  <script src="libs/Web2PSP.js"></script>
   <script>
     var texture = Web2PSP.loadBMP("assets/icon.bmp");
-    var mesh = {
-      // Local coordinates use +Z as the camera-forward direction.
-      vertices: [-1.4, -1.0, 0, 1.4, -1.0, 0, 0, 1.2, 0],
-      uvs: [0, 1, 1, 1, 0.5, 0],
-      indices: [0, 1, 2],
-      texture: texture
-    };
-    var angle = 0;
+    var mesh = Web2PSP.loadOBJ("assets/triangle.obj", {
+      material: {
+        shader: "lambert",
+        color: "#ffffff",
+        lightColor: "#fff2d0",
+        ambient: 0.25,
+        diffuse: 0.75,
+        lightDirection: [0.25, 0.3, 1]
+      }
+    });
+    mesh.texture = texture;
+    var animation = Web2PSP.createKeyframeAnimation([
+      { time: 0, rotation: [0, 0, 0] },
+      { time: 1000, rotation: [0, 6.2831853, 0] }
+    ], { duration: 1000, loop: true });
+    var elapsed = 0;
 
     function frame() {
       Web2PSP.begin3D({
@@ -24,12 +33,13 @@
         far: 50,
         clearColor: "#101820"
       });
+      var pose = animation.sample(elapsed);
       Web2PSP.drawMesh3D(mesh, {
         position: [0, 0, 4],
-        rotation: [0.18, angle, 0],
+        rotation: pose.rotation,
         scale: [1, 1, 1]
       });
-      angle += 0.035;
+      elapsed = (elapsed + 33) % animation.duration;
     }
 
     frame();
