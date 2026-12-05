@@ -17,7 +17,9 @@ Web2PSP is a constrained Linux web-project analyzer and PSP homebrew demo builde
 
 Projects may keep browser-compatible JavaScript dependencies under the project-root `node_modules`. Install local build tools with `npm install --save-dev esbuild @babel/core @babel/preset-env`; when that directory exists, the build uses esbuild to bundle local script dependencies and Babel to transpile common modern syntax to an ES5-targeted bundle embedded in EBOOT. `node_modules` itself is not copied into EBOOT. Dynamic `require`, unsupported Node built-ins (`fs`, `net`, `http`, etc.), async/generator syntax that needs regenerator, and missing runtime APIs/polyfills are not made available by transpilation. Node.js is a host-side build tool only; it does not run on the PSP.
 
-`./Web2PSP.sh --offline --build PROJECT` avoids package installation/network fetching and stops before building if the project has a `server/` directory, WebSocket API/dependency references, or remote/CDN script tags. It uses only dependencies already present locally. For non-offline builds, if `PROJECT/server/` exists, an interactive build asks whether to include it; answering yes embeds its files as inert project data, not an executable server. Wi-Fi remote saves remain unimplemented until a reachable endpoint, authentication scheme, and PSP networking/TLS protocol are specified. Any future remote store must use an isolated project namespace and remain separate from local save data.
+Place games under `projects/<name>/` with an `index.html` at each project root. `./Web2PSP.sh --offline --build projects/my-game` avoids package installation/network fetching and stops before building if the project has a `server/` directory, WebSocket API/dependency references, or remote/CDN script tags. It uses only dependencies already present locally. For non-offline builds, if `PROJECT/server/` exists, an interactive build asks whether to include it; answering yes embeds its files as inert project data, not an executable server.
+
+`--online` is reserved, but currently fails closed before toolchain checks or output generation. Mbed TLS requires a strong entropy source. This project has not validated a secure user-mode CSPRNG interface for PSP homebrew. The documented KIRK command is described as PRNG, while the KIRK reference says its internal PRNG is deterministic with an unknown function; that evidence is insufficient to claim cryptographic security. Do not substitute the clock, `sceKernelUtilsMt19937`, or an unverified firmware call. A secure RNG path must be established before modern TLS can be enabled. Any eventual remote save API must use an isolated project namespace and remain separate from local save data. `projects/README.md` records the constraint and project convention.
 
 ## Scene-specific input maps
 
@@ -36,9 +38,9 @@ Web2PSP.convertInput(controls, maps.play);
 
 Buttons omitted from the selected map are unbound in that mode. A currently held button transfers to the new action immediately.
 
-## Build and test
+## PSPDEV installer, build and test
 
-The EBOOT build requires Linux x86_64, PSPDEV/PSPSDK (`psp-gcc`, `psp-config`), GNU make, Python 3, Pillow, and a Unicode TTF/OTF/TTC font. No package is installed and no remote build script is run automatically. Set `WEB2PSP_FONT` to select a font if the default Noto Sans CJK path is unavailable.
+On Ubuntu, `./install-SDK-Ubuntu.sh` installs host dependencies and PSPDEV into `$HOME/pspdev` by default. It selects the official x86_64 release archive on x86_64, and the official source-build route on aarch64; `--dry-run` shows the selected route without changing packages or files. The installer is opt-in and is never called from a Web2PSP build. The EBOOT build itself currently requires Linux x86_64, PSPDEV/PSPSDK (`psp-gcc`, `psp-config`), GNU make, Python 3, Pillow, and a Unicode TTF/OTF/TTC font. Set `WEB2PSP_FONT` to select a font if the default Noto Sans CJK path is unavailable.
 
 ```bash
 export WEB2PSP_FONT=/path/to/NotoSansCJK-Regular.ttc

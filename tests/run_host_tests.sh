@@ -85,4 +85,5 @@ H
 "$TMP/test_js_runtime"
 "$PYTHON" -m unittest discover -s tests -p 'test_*.py' -v
 "$PYTHON" -m py_compile scripts/*.py tests/*.py
-bash -n Web2PSP.sh scripts/*.sh
+for script in Web2PSP.sh install-SDK-Ubuntu.sh scripts/*.sh tests/*.sh; do bash -n "$script"; done
+bash tests/test_cli_guards.sh
