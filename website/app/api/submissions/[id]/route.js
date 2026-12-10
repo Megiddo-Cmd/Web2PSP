@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request, context) {
   const user = await readSession(request);
-  if (!user) return json({ error: '로그인이 필요합니다.' }, 401);
+  if (!user) return json({ error: '빌드 세션이 만료되었습니다. 페이지를 새로고침해 주세요.' }, 401);
   const { id } = await context.params;
   if (!validSubmissionId(id)) return json({ error: '신청 ID가 올바르지 않습니다.' }, 400);
   try {

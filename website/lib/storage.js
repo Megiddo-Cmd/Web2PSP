@@ -13,6 +13,7 @@ export function uploadPath(id) { return `uploads/${id}.zip`; }
 export function resultPath(id) { return `results/${id}/EBOOT.PBP`; }
 export function queuePath(id) { return `queue/${id}.json`; }
 const dailySlotPaths = (userId) => Array.from({ length: 3 }, (_, index) => `limits/daily/${userId}/slot-${index}.json`);
+const anonymousDailySlotPaths = (ipHash) => Array.from({ length: 3 }, (_, index) => `limits/anonymous-daily/${ipHash}/slot-${index}.json`);
 const queueSlotPaths = () => Array.from({ length: 10 }, (_, index) => `limits/queue/slot-${index}.json`);
 
 async function readSlot(pathname) {
@@ -48,6 +49,28 @@ export async function reserveDailySubmission(userId, id, createdAt) {
 
 export async function releaseDailySubmission(userId, id) {
   for (const pathname of dailySlotPaths(userId)) {
+    try {
+      const slot = await readSlot(pathname);
+      if (slot?.value?.id === id) await del(pathname, { ifMatch: slot.etag });
+    } catch { /* expire naturally if a concurrent update prevents release */ }
+  }
+}
+
+export async function reserveAnonymousDailySubmission(ipHash, id, createdAt) {
+  const now = Date.parse(createdAt);
+  return reserveFixedSlot({
+    paths: anonymousDailySlotPaths(ipHash),
+    id,
+    record: { id, createdAt },
+    read: readSlot,
+    create: (pathname, record) => writeSlot(pathname, record, null, 1),
+    replace: (pathname, record, etag) => writeSlot(pathname, record, etag, 1),
+    isReusable: (value) => !Number.isFinite(Date.parse(value?.createdAt)) || Date.parse(value.createdAt) <= now - 24 * 60 * 60 * 1000,
+  });
+}
+
+export async function releaseAnonymousDailySubmission(ipHash, id) {
+  for (const pathname of anonymousDailySlotPaths(ipHash)) {
     try {
       const slot = await readSlot(pathname);
       if (slot?.value?.id === id) await del(pathname, { ifMatch: slot.etag });

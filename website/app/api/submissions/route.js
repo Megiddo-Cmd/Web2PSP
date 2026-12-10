@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { readSession } from '../../../lib/auth.js';
+import { anonymousIpHash, readSession } from '../../../lib/auth.js';
 import { json, parseSmallJson, requireSameOrigin } from '../../../lib/http.js';
-import { CONSENT_VERSION, listBlobs, queueAtCapacity, queuePath, readJson, releaseDailySubmission, reserveDailySubmission, saveJson, submissionPath } from '../../../lib/storage.js';
+import { CONSENT_VERSION, listBlobs, queueAtCapacity, queuePath, readJson, releaseAnonymousDailySubmission, releaseDailySubmission, reserveAnonymousDailySubmission, reserveDailySubmission, saveJson, submissionPath } from '../../../lib/storage.js';
 
 export const dynamic = 'force-dynamic';
 const USER_PREFIX = /^users\/\d+\/submissions\/[0-9a-f-]+\.json$/i;
@@ -35,7 +35,7 @@ async function publicSubmission(userId, metadata, includeDownload = true) {
 
 export async function GET(request) {
   const user = await readSession(request);
-  if (!user) return json({ error: '로그인이 필요합니다.' }, 401);
+  if (!user) return json({ error: '빌드 세션이 만료되었습니다. 페이지를 새로고침해 주세요.' }, 401);
   try {
     const { blobs } = await listBlobs(`users/${user.id}/submissions/`, 50);
     const paths = blobs.map((blob) => blob.pathname).filter((path) => USER_PREFIX.test(path)).slice(0, 50);
@@ -50,8 +50,7 @@ export async function GET(request) {
 export async function POST(request) {
   if (!requireSameOrigin(request)) return json({ error: '요청 출처가 올바르지 않습니다.' }, 403);
   const user = await readSession(request);
-  if (!user) return json({ error: '로그인이 필요합니다.' }, 401);
-
+  if (!user) return json({ error: '빌드 세션이 만료되었습니다. 페이지를 새로고침해 주세요.' }, 401);
   let body;
   try { body = await parseSmallJson(request); }
   catch { return json({ error: '신청 정보 형식이 올바르지 않습니다.' }, 400); }
@@ -73,6 +72,24 @@ export async function POST(request) {
     if (await queueAtCapacity()) return json({ error: '현재 대기열이 가득 찼습니다. 나중에 다시 시도해 주세요.' }, 503);
     const reservation = await reserveDailySubmission(user.id, id, now);
     if (!reservation) return json({ error: '계정당 하루 최대 3건까지 신청할 수 있습니다.' }, 429);
+    let ipHash = null;
+    if (user.type === 'guest') {
+      ipHash = anonymousIpHash(request);
+      if (!ipHash) {
+        await releaseDailySubmission(user.id, id);
+        return json({ error: '요청을 확인할 수 없어 신청을 처리하지 못했습니다.' }, 503);
+      }
+      let ipReservation;
+      try { ipReservation = await reserveAnonymousDailySubmission(ipHash, id, now); }
+      catch (error) {
+        await releaseDailySubmission(user.id, id);
+        throw error;
+      }
+      if (!ipReservation) {
+        await releaseDailySubmission(user.id, id);
+        return json({ error: '익명 신청은 같은 네트워크에서 하루 최대 3건까지 가능합니다.' }, 429);
+      }
+    }
     const metadata = {
       id,
       ownerId: user.id,
@@ -93,6 +110,7 @@ export async function POST(request) {
     try { await saveJson(submissionPath(user.id, id), metadata, 7); }
     catch (error) {
       await releaseDailySubmission(user.id, id);
+      if (ipHash) await releaseAnonymousDailySubmission(ipHash, id);
       throw error;
     }
     return json({ id }, 201);

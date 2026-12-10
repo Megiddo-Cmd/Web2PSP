@@ -1,4 +1,5 @@
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 import { SignJWT, jwtVerify } from 'jose';
 
 export const STATE_COOKIE = process.env.NODE_ENV === 'production' ? '__Host-w2psp_oauth_state' : 'w2psp_oauth_state';
@@ -40,7 +41,18 @@ export async function createSessionToken(user) {
     .sign(secretKey());
 }
 
-export async function readSession(request) {
+export async function createGuestSessionToken(userId) {
+  return new SignJWT({ login: 'anonymous', type: 'guest' })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer(SESSION_ISSUER)
+    .setAudience(SESSION_AUDIENCE)
+    .setSubject(String(userId))
+    .setIssuedAt()
+    .setExpirationTime('7d')
+    .sign(secretKey());
+}
+
+export async function readGuestCookieSession(request) {
   const token = cookieValue(request, SESSION_COOKIE);
   if (!token) return null;
   try {
@@ -50,8 +62,38 @@ export async function readSession(request) {
       algorithms: ['HS256'],
       clockTolerance: 5,
     });
+    if (payload.type !== 'guest' || !payload.sub || !/^\d+$/.test(payload.sub) || payload.login !== 'anonymous') return null;
+    return { id: payload.sub, login: 'anonymous', type: 'guest' };
+  } catch {
+    return null;
+  }
+}
+
+export function anonymousIpHash(request) {
+  const forwarded = request.headers.get('x-forwarded-for');
+  const forwardedIp = forwarded?.split(',')[0]?.trim();
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  const ip = forwardedIp && isIP(forwardedIp) ? forwardedIp : realIp && isIP(realIp) ? realIp : null;
+  if (!ip) return null;
+  return createHmac('sha256', secretKey()).update(ip).digest('hex');
+}
+
+export async function readSession(request) {
+  const authorization = request.headers.get('authorization');
+  const hasBearer = authorization !== null && /^Bearer(?:\s|$)/i.test(authorization);
+  const token = hasBearer
+    ? authorization.replace(/^Bearer(?:\s+|$)/i, '').trim()
+    : cookieValue(request, SESSION_COOKIE);
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, secretKey(), {
+      issuer: SESSION_ISSUER,
+      audience: SESSION_AUDIENCE,
+      algorithms: ['HS256'],
+      clockTolerance: 5,
+    });
     if (!payload.sub || !/^\d+$/.test(payload.sub) || typeof payload.login !== 'string') return null;
-    return { id: payload.sub, login: payload.login };
+    return { id: payload.sub, login: payload.login, ...(payload.type === 'guest' ? { type: 'guest' } : {}) };
   } catch {
     return null;
   }

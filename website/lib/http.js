@@ -8,6 +8,8 @@ export function json(data, status = 200) {
 }
 
 export function requireSameOrigin(request) {
+  const authorization = request.headers.get('authorization') || '';
+  if (/^Bearer\s+\S+/i.test(authorization)) return true;
   return isSameOrigin(request);
 }
 

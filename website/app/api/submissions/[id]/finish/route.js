@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request, context) {
   if (!requireSameOrigin(request)) return json({ error: '요청 출처가 올바르지 않습니다.' }, 403);
   const user = await readSession(request);
-  if (!user) return json({ error: '로그인이 필요합니다.' }, 401);
+  if (!user) return json({ error: '빌드 세션이 만료되었습니다. 페이지를 새로고침해 주세요.' }, 401);
   const { id } = await context.params;
   if (!validSubmissionId(id)) return json({ error: '신청 ID가 올바르지 않습니다.' }, 400);
   try {
@@ -34,6 +34,22 @@ export async function POST(request, context) {
     metadata.expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     await saveJson(path, metadata, 7);
     await saveJson(queuePath(id), { id, ownerId: user.id, createdAt: now }, 7);
+    const dispatchToken = process.env.GITHUB_ACTIONS_DISPATCH_TOKEN;
+    if (dispatchToken) {
+      try {
+        await fetch('https://api.github.com/repos/Megiddo-Cmd/Web2PSP/actions/workflows/offline-psp-worker.yml/dispatches', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${dispatchToken}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json',
+            'X-GitHub-Api-Version': '2022-11-28',
+          },
+          body: JSON.stringify({ ref: 'main' }),
+          cache: 'no-store',
+        });
+      } catch { /* periodic workflow schedule remains the fallback */ }
+    }
     return json({ ok: true, status: 'queued' });
   } catch {
     return json({ error: '업로드를 확인하거나 대기열에 추가하지 못했습니다.' }, 503);
