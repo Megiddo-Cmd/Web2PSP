@@ -38,8 +38,18 @@ async function api(pathname, payload) {
     body: JSON.stringify(payload || {}),
     cache: 'no-store',
   });
-  if (!response.ok) throw new Error(`portal request failed (${response.status})`);
-  return response.json();
+  let result = null;
+  try { result = await response.json(); } catch { /* the portal or edge may return a non-JSON error */ }
+  if (!response.ok) {
+    const stage = typeof result?.stage === 'string' && /^[a-z0-9_]{1,48}$/.test(result.stage)
+      ? `; stage=${result.stage}`
+      : '';
+    throw new Error(`portal request failed (${response.status}) at ${pathname}${stage}`);
+  }
+  if (!result || typeof result !== 'object' || Array.isArray(result)) {
+    throw new Error(`portal response was not valid JSON at ${pathname}`);
+  }
+  return result;
 }
 
 function dockerEnv(workspace) {

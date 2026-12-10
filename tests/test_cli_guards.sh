@@ -16,14 +16,18 @@ if "$ROOT/Web2PSP.sh" --offline --online --build "$PROJECT" >"$TMP/mutual.log" 2
 fi
 grep -q -- '--offline and --online are mutually exclusive' "$TMP/mutual.log"
 
-before="$(find "$ROOT/output" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null | wc -l)"
+output_directory_count() {
+  if [[ ! -d "$ROOT/output" ]]; then printf '0\n'; return; fi
+  find "$ROOT/output" -mindepth 1 -maxdepth 1 -type d -print | wc -l
+}
+before="$(output_directory_count)"
 if "$ROOT/Web2PSP.sh" --online --build "$PROJECT" >"$TMP/online.log" 2>&1; then
   echo 'FAIL: --online build passed without a validated secure RNG' >&2
   exit 1
 fi
 grep -q 'intentionally blocked' "$TMP/online.log"
 grep -q 'cryptographically secure user-mode entropy source' "$TMP/online.log"
-after="$(find "$ROOT/output" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null | wc -l)"
+after="$(output_directory_count)"
 [[ "$before" == "$after" ]] || { echo 'FAIL: online gate created build output' >&2; exit 1; }
 
 "$ROOT/install-SDK-Ubuntu.sh" --help > "$TMP/help.log"
