@@ -1,6 +1,7 @@
+import { BlobPreconditionFailedError } from '@vercel/blob';
 import { readSession } from '../../../../../lib/auth.js';
 import { json, requireSameOrigin, validSubmissionId } from '../../../../../lib/http.js';
-import { blobHead, MAX_UPLOAD_BYTES, queuePath, readJson, reserveQueueSlot, saveJson, submissionPath, uploadPath } from '../../../../../lib/storage.js';
+import { blobHead, MAX_UPLOAD_BYTES, queuePath, readJson, readJsonWithEtag, releaseQueueSlot, reserveQueueSlot, saveJson, saveJsonIfMatch, submissionPath, uploadPath } from '../../../../../lib/storage.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,8 @@ export async function POST(request, context) {
   if (!validSubmissionId(id)) return json({ error: '신청 ID가 올바르지 않습니다.' }, 400);
   try {
     const path = submissionPath(user.id, id);
-    const metadata = await readJson(path);
+    const submission = await readJsonWithEtag(path);
+    const metadata = submission?.value;
     if (!metadata || metadata.ownerId !== user.id) return json({ error: '신청을 찾을 수 없습니다.' }, 404);
     if (metadata.status === 'building' || metadata.status === 'completed') return json({ ok: true });
     if (metadata.status === 'queued') {
@@ -32,7 +34,21 @@ export async function POST(request, context) {
     metadata.queueReservationPath = reservation;
     metadata.uploadedAt = now;
     metadata.expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-    await saveJson(path, metadata, 7);
+    try { await saveJsonIfMatch(path, metadata, submission.etag, 7); }
+    catch (error) {
+      const latest = await readJson(path).catch(() => null);
+      if (['completed', 'failed'].includes(latest?.status)) await releaseQueueSlot(id);
+      if (error instanceof BlobPreconditionFailedError) {
+        if (latest?.ownerId === user.id && ['building', 'completed'].includes(latest.status)) return json({ ok: true, status: latest.status });
+        if (latest?.ownerId === user.id && latest.status === 'queued') {
+          const queue = await readJson(queuePath(id)).catch(() => null);
+          if (queue?.id === id && String(queue.ownerId) === user.id) return json({ ok: true, status: 'queued' });
+        }
+        return json({ error: '신청 상태가 변경되어 대기열 복구를 중단했습니다. 새로고침해 주세요.' }, 409);
+      }
+      if (latest?.status === 'awaiting_upload') await releaseQueueSlot(id);
+      throw error;
+    }
     await saveJson(queuePath(id), { id, ownerId: user.id, createdAt: now }, 7);
     const dispatchToken = process.env.GITHUB_ACTIONS_DISPATCH_TOKEN;
     if (dispatchToken) {

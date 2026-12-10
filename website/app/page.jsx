@@ -23,6 +23,16 @@ function statusLabel(status) {
   })[status] || '상태 확인 중';
 }
 
+function failureMessage(item) {
+  return ({
+    invalid_zip: 'ZIP 파일 구조를 확인할 수 없습니다. 올바른 프로젝트 ZIP으로 다시 접수해 주세요.',
+    offline_unsupported: '오프라인 빌드와 호환되지 않는 서버·WebSocket·원격 기능이 감지됐습니다.',
+    build_failed: '프로젝트 변환 중 오류가 발생했습니다. 프로젝트를 수정한 뒤 다시 접수해 주세요.',
+    worker_unavailable: '격리 빌드 워커가 여러 번 중단되어 결과 파일을 만들지 못했습니다. 잠시 후 다시 접수해 주세요.',
+    upload_missing: '저장된 ZIP을 찾지 못했습니다. ZIP을 다시 업로드해 주세요.',
+  })[item.failureCode] || '빌드에 실패했습니다. 입력 프로젝트를 확인한 뒤 다시 접수해 주세요.';
+}
+
 export default function Home() {
   const [session, setSession] = useState(null);
   const [ready, setReady] = useState(false);
@@ -231,7 +241,7 @@ export default function Home() {
       </section>
 
       {session ? <section className="workspace submissions"><div className="section-heading"><div><p className="eyebrow">BUILD HISTORY</p><h2>빌드 내역</h2></div><button className="refresh-button" onClick={refresh}>새로고침 ↻</button></div>
-        {items.length === 0 ? <div className="empty-state">아직 빌드 내역이 없습니다.</div> : <div className="submission-list">{items.map((item) => <article className="submission-row" key={item.id}><div><h3>{item.projectName}</h3><p>시작 {formatDate(item.createdAt)} · 자동 삭제 예정 {formatDate(item.expiresAt)}</p></div><span className={`status status-${item.status}`}>{statusLabel(item.status)}</span><div className="row-actions">{item.status === 'completed' && item.downloadUrl ? <a className="download-button" href={`/api/submissions/${item.id}/download`}>EBOOT.PBP 다운로드 ↓</a> : null}{item.status === 'awaiting_upload' ? <><input type="file" accept=".zip,application/zip" aria-label={`${item.projectName} ZIP 다시 선택`} onChange={(e) => setRetryFiles((old) => ({ ...old, [item.id]: e.target.files?.[0] || null }))} /><button className="refresh-button" disabled={busy} onClick={() => resumeSubmission(item.id)}>ZIP 업로드 재시도</button></> : null}{item.needsQueueRepair ? <button className="refresh-button" disabled={busy} onClick={() => repairQueue(item.id)}>빌드 대기열 복구</button> : null}{item.status !== 'awaiting_upload' ? <button className="refresh-button" onClick={() => refreshSubmission(item.id)}>상태 갱신</button> : null}</div>{item.status === 'failed' ? <p className="failure-note">오프라인 호환 조건을 확인한 뒤 새 ZIP으로 다시 빌드해 주세요.</p> : null}</article>)}</div>}
+        {items.length === 0 ? <div className="empty-state">아직 빌드 내역이 없습니다.</div> : <div className="submission-list">{items.map((item) => <article className="submission-row" key={item.id}><div><h3>{item.projectName}</h3><p>시작 {formatDate(item.createdAt)} · 자동 삭제 예정 {formatDate(item.expiresAt)}</p></div><span className={`status status-${item.status}`}>{statusLabel(item.status)}</span><div className="row-actions">{item.status === 'completed' && item.downloadUrl ? <a className="download-button" href={`/api/submissions/${item.id}/download`}>EBOOT.PBP 다운로드 ↓</a> : null}{item.status === 'awaiting_upload' ? <><input type="file" accept=".zip,application/zip" aria-label={`${item.projectName} ZIP 다시 선택`} onChange={(e) => setRetryFiles((old) => ({ ...old, [item.id]: e.target.files?.[0] || null }))} /><button className="refresh-button" disabled={busy} onClick={() => resumeSubmission(item.id)}>ZIP 업로드 재시도</button></> : null}{item.needsQueueRepair ? <button className="refresh-button" disabled={busy} onClick={() => repairQueue(item.id)}>빌드 대기열 복구</button> : null}{item.status !== 'awaiting_upload' ? <button className="refresh-button" onClick={() => refreshSubmission(item.id)}>상태 갱신</button> : null}</div>{item.workerNotice === 'retrying' ? <p className="failure-note">격리 빌드 워커가 중단되어 자동 재시도 대기 중입니다. 완료되면 이 목록에 다운로드 링크가 표시됩니다.</p> : null}{item.status === 'failed' ? <p className="failure-note">{failureMessage(item)}</p> : null}</article>)}</div>}
       </section> : null}
 
       <footer className="footer"><span>WEB2PSP · OFFLINE PSP PORTING</span><span>지원 결과는 PSP 실기기 호환성을 보증하지 않습니다.</span></footer>

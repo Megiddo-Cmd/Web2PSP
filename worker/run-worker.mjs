@@ -107,6 +107,12 @@ function validateOutput(file) {
   return bytes;
 }
 
+function safeCommandOutcome(error) {
+  if (!(error instanceof Error)) return '';
+  const outcome = error.message.match(/^trusted container command (?:failed|could not start) \((exit \d+|signal [A-Z0-9]+|[A-Z0-9_]{1,24})\)$/)?.[1];
+  return outcome ? ` (${outcome})` : '';
+}
+
 async function main() {
   if (!/^https:\/\//.test(PORTAL)) throw new Error('PORTAL_URL must be HTTPS');
   const job = await api('/api/worker/claim', {});
@@ -114,20 +120,28 @@ async function main() {
     console.log('No pending Web2PSP build job.');
     return;
   }
-  if (!SAFE_ID.test(job.id) || typeof job.inputUrl !== 'string' || typeof job.outputUrl !== 'string') throw new Error('worker claim response is invalid');
+  if (!SAFE_ID.test(job.id) || typeof job.inputUrl !== 'string' || typeof job.outputUrl !== 'string' || !Number.isInteger(job.leaseAttempt) || job.leaseAttempt < 1) {
+    throw new Error('worker claim response is invalid');
+  }
 
-  const work = mkdtempSync(path.join(process.env.RUNNER_TEMP || tmpdir(), 'web2psp-job-'));
-  chmodSync(work, 0o777);
-  const imageTag = `web2psp-pspdev:${(process.env.GITHUB_SHA || 'local').slice(0, 12)}`;
-  const dockerLog = path.join(work, 'container.log');
-  const inputPath = path.join(work, 'input.zip');
-  const resultPath = path.join(work, 'result', 'EBOOT.PBP');
-  mkdirSync(path.join(work, 'result'), { recursive: true, mode: 0o777 });
-  chmodSync(path.join(work, 'result'), 0o777);
+  let work;
+  let stage = 'prepare_workspace';
+  let terminalFailure = false;
   try {
+    work = mkdtempSync(path.join(process.env.RUNNER_TEMP || tmpdir(), 'web2psp-job-'));
+    chmodSync(work, 0o777);
+    const imageTag = `web2psp-pspdev:${(process.env.GITHUB_SHA || 'local').slice(0, 12)}`;
+    const dockerLog = path.join(work, 'container.log');
+    const inputPath = path.join(work, 'input.zip');
+    const resultPath = path.join(work, 'result', 'EBOOT.PBP');
+    mkdirSync(path.join(work, 'result'), { recursive: true, mode: 0o777 });
+    chmodSync(path.join(work, 'result'), 0o777);
+
     // Build trusted tooling before placing the applicant's ZIP anywhere in the worker workspace.
+    stage = 'build_image';
     console.log('Building trusted PSPDEV worker image.');
     await runQuiet('docker', ['build', '--pull', '--file', 'worker/Dockerfile', '--tag', imageTag, 'worker'], dockerLog, work);
+    stage = 'download_zip';
     console.log('Downloading private submission ZIP to the ephemeral runner.');
     await downloadToFile(job.inputUrl, inputPath);
 
@@ -142,6 +156,7 @@ async function main() {
       imageTag,
       '/bin/sh', '/src/worker/build-submission.sh', '/work/input.zip', '/work',
     ];
+    stage = 'docker_run';
     console.log('Running isolated offline build container.');
     try {
       await runQuiet('docker', args, dockerLog, work);
@@ -150,19 +165,18 @@ async function main() {
       if (existsSync(marker)) {
         const candidate = readFileSync(marker, 'utf8').trim();
         if (['invalid_zip', 'offline_unsupported', 'build_failed'].includes(candidate)) {
-          await api('/api/worker/fail', { id: job.id, code: candidate }).catch(() => null);
-          throw new Error(`submission ${candidate}; diagnostic output kept only on the ephemeral runner`);
+          await api('/api/worker/fail', { id: job.id, code: candidate, leaseAttempt: job.leaseAttempt });
+          terminalFailure = true;
+          throw new Error(`submission ${candidate}`);
         }
       }
-      const outcome = error instanceof Error
-        ? error.message.match(/^trusted container command (?:failed|could not start) \((exit \d+|signal [A-Z0-9]+|[A-Z0-9_]{1,24})\)$/)?.[1]
-        : null;
-      const detail = outcome ? ` (${outcome})` : '';
-      throw new Error(`isolated worker runtime failed during Docker run${detail}; the submission will be retried after its lease expires`);
+      throw error;
     }
 
+    stage = 'validate_output';
     console.log('Validating generated PBP output.');
     const bytes = validateOutput(resultPath);
+    stage = 'upload_result';
     console.log('Uploading private PBP result.');
     const uploadResponse = await fetch(job.outputUrl, {
       method: 'PUT',
@@ -170,10 +184,20 @@ async function main() {
       body: bytes,
     });
     if (!uploadResponse.ok) throw new Error('private build result upload failed');
-    await api('/api/worker/complete', { id: job.id });
+    stage = 'mark_complete';
+    await api('/api/worker/complete', { id: job.id, leaseAttempt: job.leaseAttempt });
     console.log('One Web2PSP offline build completed.');
+  } catch (error) {
+    if (terminalFailure) throw error;
+    let recovery = 'lease fallback';
+    try {
+      const result = await api('/api/worker/retry', { id: job.id, leaseAttempt: job.leaseAttempt });
+      if (result.status === 'queued') recovery = 'retry queued';
+      else if (result.status === 'failed') recovery = 'retry limit reached; marked failed';
+    } catch { /* the existing lease remains the fallback if the portal cannot record a retry */ }
+    throw new Error(`worker task failed at ${stage}${safeCommandOutcome(error)}; ${recovery}`);
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    if (work) rmSync(work, { recursive: true, force: true });
   }
 }
 

@@ -1,5 +1,6 @@
 import { del, get, head, issueSignedToken, list, presignUrl, put } from '@vercel/blob';
 import { reserveFixedSlot } from './reservations.js';
+import { workerResultPath } from './worker-retry.mjs';
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 export const MAX_RESULT_BYTES = 100 * 1024 * 1024;
@@ -10,7 +11,7 @@ export function submissionPath(userId, id) {
   return `users/${userId}/submissions/${id}.json`;
 }
 export function uploadPath(id) { return `uploads/${id}.zip`; }
-export function resultPath(id) { return `results/${id}/EBOOT.PBP`; }
+export function resultPath(id, attempt) { return workerResultPath(id, attempt); }
 export function queuePath(id) { return `queue/${id}.json`; }
 const dailySlotPaths = (userId) => Array.from({ length: 3 }, (_, index) => `limits/daily/${userId}/slot-${index}.json`);
 const anonymousDailySlotPaths = (ipHash) => Array.from({ length: 3 }, (_, index) => `limits/anonymous-daily/${ipHash}/slot-${index}.json`);
@@ -115,6 +116,26 @@ export async function saveJson(pathname, value, ttlDays = 7) {
   });
 }
 
+export async function readJsonWithEtag(pathname) {
+  const result = await get(pathname, { access: PRIVATE_ACCESS, useCache: false });
+  if (!result || result.statusCode !== 200 || !result.stream) return null;
+  const raw = await new Response(result.stream).text();
+  return { value: JSON.parse(raw), etag: result.etag };
+}
+
+export async function saveJsonIfMatch(pathname, value, etag, ttlDays = 7) {
+  if (typeof etag !== 'string' || !etag) throw new Error('blob ETag is required for conditional update');
+  return put(pathname, JSON.stringify(value), {
+    access: PRIVATE_ACCESS,
+    contentType: 'application/json',
+    cacheControlMaxAge: 60,
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    ifMatch: etag,
+    ttlDays,
+  });
+}
+
 export async function readJson(pathname) {
   const result = await get(pathname, { access: PRIVATE_ACCESS, useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
@@ -161,9 +182,9 @@ export async function createDownloadUrl(pathname, lifetimeMs = 5 * 60 * 1000) {
   return presignedUrl;
 }
 
-export async function createWorkerUrls(id) {
+export async function createWorkerUrls(id, attempt) {
   const inputPath = uploadPath(id);
-  const outputPath = resultPath(id);
+  const outputPath = resultPath(id, attempt);
   const validUntil = Date.now() + 55 * 60 * 1000;
   const getToken = await issueSignedToken({ pathname: inputPath, operations: ['get'], validUntil });
   const putToken = await issueSignedToken({

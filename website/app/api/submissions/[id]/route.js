@@ -20,6 +20,8 @@ export async function GET(request, context) {
       status: metadata.status,
       createdAt: metadata.createdAt,
       expiresAt: metadata.expiresAt,
+      failureCode: ['invalid_zip', 'offline_unsupported', 'build_failed', 'worker_unavailable', 'upload_missing'].includes(metadata.failureCode) ? metadata.failureCode : null,
+      workerNotice: ['queued', 'building'].includes(metadata.status) && metadata.lastWorkerIssue === 'container_runtime' ? 'retrying' : null,
       downloadUrl,
       needsQueueRepair: metadata.status === 'queued' && (queue?.id !== id || String(queue.ownerId) !== user.id),
     } });
