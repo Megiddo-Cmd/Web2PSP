@@ -1,8 +1,8 @@
-import { BlobPreconditionFailedError, del } from '@vercel/blob';
+import { del } from '@vercel/blob';
 import { verifyWorkerRequest } from '../../../../lib/worker-auth.js';
 import { json, parseSmallJson, validSubmissionId } from '../../../../lib/http.js';
 import { MAX_WORKER_ATTEMPTS, shouldRetryWorkerFailure } from '../../../../lib/worker-retry.mjs';
-import { queuePath, readJson, readJsonWithEtag, releaseQueueSlot, saveJsonIfMatch, submissionPath } from '../../../../lib/storage.js';
+import { isBlobPreconditionFailed, queuePath, readJson, readJsonWithEtag, releaseQueueSlot, saveJsonIfMatch, submissionPath } from '../../../../lib/storage.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +32,7 @@ export async function POST(request) {
       metadata.failureCode = null;
       try { await saveJsonIfMatch(path, metadata, submission.etag, 7); }
       catch (error) {
-        if (error instanceof BlobPreconditionFailedError) return json({ error: 'job state changed' }, 409);
+        if (isBlobPreconditionFailed(error)) return json({ error: 'job state changed' }, 409);
         throw error;
       }
       return json({ status: 'queued', attempt: metadata.attempt });
@@ -43,7 +43,7 @@ export async function POST(request) {
     metadata.completedAt = new Date().toISOString();
     try { await saveJsonIfMatch(path, metadata, submission.etag, 7); }
     catch (error) {
-      if (error instanceof BlobPreconditionFailedError) return json({ error: 'job state changed' }, 409);
+      if (isBlobPreconditionFailed(error)) return json({ error: 'job state changed' }, 409);
       throw error;
     }
     await del(queuePath(body.id));

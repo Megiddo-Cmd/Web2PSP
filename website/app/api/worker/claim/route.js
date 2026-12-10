@@ -1,7 +1,7 @@
-import { BlobPreconditionFailedError, del } from '@vercel/blob';
+import { del } from '@vercel/blob';
 import { verifyWorkerRequest } from '../../../../lib/worker-auth.js';
 import { json, parseSmallJson } from '../../../../lib/http.js';
-import { blobHead, createWorkerUrls, listBlobs, MAX_UPLOAD_BYTES, queuePath, readJson, readJsonWithEtag, releaseQueueSlot, saveJsonIfMatch, submissionPath, uploadPath } from '../../../../lib/storage.js';
+import { blobHead, createWorkerUrls, isBlobPreconditionFailed, listBlobs, MAX_UPLOAD_BYTES, queuePath, readJson, readJsonWithEtag, releaseQueueSlot, saveJsonIfMatch, submissionPath, uploadPath } from '../../../../lib/storage.js';
 import { MAX_WORKER_ATTEMPTS } from '../../../../lib/worker-retry.mjs';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +13,7 @@ async function failJob(marker, metadata, code, etag) {
   delete metadata.leaseExpiresAt;
   try { await saveJsonIfMatch(submissionPath(marker.ownerId, marker.id), metadata, etag, 7); }
   catch (error) {
-    if (error instanceof BlobPreconditionFailedError) return false;
+    if (isBlobPreconditionFailed(error)) return false;
     throw error;
   }
   await del(queuePath(marker.id));
@@ -76,7 +76,7 @@ export async function POST(request) {
       stage = 'save_build_lease';
       try { await saveJsonIfMatch(path, metadata, metadataEtag, 7); }
       catch (error) {
-        if (error instanceof BlobPreconditionFailedError) continue;
+        if (isBlobPreconditionFailed(error)) continue;
         throw error;
       }
       return json({ id, inputUrl: urls.inputUrl, outputUrl: urls.outputUrl, leaseAttempt: metadata.attempt });
@@ -84,8 +84,10 @@ export async function POST(request) {
     return json({ job: null });
   } catch (error) {
     const errorName = error instanceof Error ? error.name : typeof error;
+    const errorClass = error instanceof Error && /^[A-Za-z0-9_]{1,64}$/.test(error.constructor?.name || '') ? error.constructor.name : 'unknown';
+    const safeHint = error?.message === 'blob ETag is required for conditional update' ? 'missing_etag' : undefined;
     const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : undefined;
-    console.error('[worker-claim] internal failure', { stage, errorName, statusCode });
+    console.error('[worker-claim] internal failure', { stage, errorName, errorClass, safeHint, statusCode });
     return json({ error: 'worker queue unavailable', stage }, 503);
   }
 }

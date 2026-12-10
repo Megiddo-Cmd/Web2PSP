@@ -1,7 +1,6 @@
-import { BlobPreconditionFailedError } from '@vercel/blob';
 import { readSession } from '../../../../../lib/auth.js';
 import { json, requireSameOrigin, validSubmissionId } from '../../../../../lib/http.js';
-import { blobHead, MAX_UPLOAD_BYTES, queuePath, readJson, readJsonWithEtag, releaseQueueSlot, reserveQueueSlot, saveJson, saveJsonIfMatch, submissionPath, uploadPath } from '../../../../../lib/storage.js';
+import { blobHead, isBlobPreconditionFailed, MAX_UPLOAD_BYTES, queuePath, readJson, readJsonWithEtag, releaseQueueSlot, reserveQueueSlot, saveJson, saveJsonIfMatch, submissionPath, uploadPath } from '../../../../../lib/storage.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +37,7 @@ export async function POST(request, context) {
     catch (error) {
       const latest = await readJson(path).catch(() => null);
       if (['completed', 'failed'].includes(latest?.status)) await releaseQueueSlot(id);
-      if (error instanceof BlobPreconditionFailedError) {
+      if (isBlobPreconditionFailed(error)) {
         if (latest?.ownerId === user.id && ['building', 'completed'].includes(latest.status)) return json({ ok: true, status: latest.status });
         if (latest?.ownerId === user.id && latest.status === 'queued') {
           const queue = await readJson(queuePath(id)).catch(() => null);

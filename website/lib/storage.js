@@ -1,4 +1,4 @@
-import { del, get, head, issueSignedToken, list, presignUrl, put } from '@vercel/blob';
+import { BlobPreconditionFailedError, del, get, head, issueSignedToken, list, presignUrl, put } from '@vercel/blob';
 import { reserveFixedSlot } from './reservations.js';
 import { workerResultPath } from './worker-retry.mjs';
 
@@ -6,6 +6,12 @@ export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 export const MAX_RESULT_BYTES = 100 * 1024 * 1024;
 export const CONSENT_VERSION = '2026-12-05-v1';
 export const PRIVATE_ACCESS = 'private';
+
+export function isBlobPreconditionFailed(error) {
+  return error instanceof BlobPreconditionFailedError
+    || error?.constructor?.name === 'BlobPreconditionFailedError'
+    || error?.message === 'Vercel Blob: Precondition failed: ETag mismatch.';
+}
 
 export function submissionPath(userId, id) {
   return `users/${userId}/submissions/${id}.json`;
