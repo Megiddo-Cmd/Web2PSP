@@ -86,6 +86,7 @@ H
 if command -v node >/dev/null 2>&1; then
   node --experimental-default-type=module tests/test_reservations.mjs
   node --test tests/test_worker_retry_policy.mjs
+  node --test tests/test_blob_etag.mjs
   WEB2PSP_PRECOMPILER_MODULES="$ROOT/worker/node_modules" node tests/test_precompile_security.cjs
 else
   echo 'Precompiler security tests skipped: Node.js is not installed.'

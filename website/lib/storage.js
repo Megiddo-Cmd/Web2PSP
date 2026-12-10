@@ -1,6 +1,7 @@
 import { BlobPreconditionFailedError, del, get, head, issueSignedToken, list, presignUrl, put } from '@vercel/blob';
 import { reserveFixedSlot } from './reservations.js';
 import { workerResultPath } from './worker-retry.mjs';
+import { getBlobEtag } from './blob-etag.mjs';
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 export const MAX_RESULT_BYTES = 100 * 1024 * 1024;
@@ -26,7 +27,7 @@ const queueSlotPaths = () => Array.from({ length: 10 }, (_, index) => `limits/qu
 async function readSlot(pathname) {
   const result = await get(pathname, { access: PRIVATE_ACCESS, useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
-  return { value: JSON.parse(await new Response(result.stream).text()), etag: result.etag };
+  return { value: JSON.parse(await new Response(result.stream).text()), etag: getBlobEtag(result) };
 }
 
 async function writeSlot(pathname, value, etag, ttlDays) {
@@ -126,7 +127,7 @@ export async function readJsonWithEtag(pathname) {
   const result = await get(pathname, { access: PRIVATE_ACCESS, useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const raw = await new Response(result.stream).text();
-  return { value: JSON.parse(raw), etag: result.etag };
+  return { value: JSON.parse(raw), etag: getBlobEtag(result) };
 }
 
 export async function saveJsonIfMatch(pathname, value, etag, ttlDays = 7) {
