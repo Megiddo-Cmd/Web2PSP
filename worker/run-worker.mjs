@@ -65,8 +65,16 @@ function runQuiet(command, args, logPath, workspace) {
   const fd = openSync(logPath, 'w', 0o600);
   try {
     const result = spawnSync(command, args, { env: dockerEnv(workspace), stdio: ['ignore', fd, fd] });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(`trusted container command failed (${result.status ?? 'signal'})`);
+    if (result.error) {
+      const code = typeof result.error.code === 'string' && /^[A-Z0-9_]{1,24}$/.test(result.error.code) ? result.error.code : 'unknown';
+      throw new Error(`trusted container command could not start (${code})`);
+    }
+    if (result.status !== 0) {
+      const outcome = Number.isInteger(result.status)
+        ? `exit ${result.status}`
+        : `signal ${/^[A-Z0-9]+$/.test(result.signal || '') ? result.signal : 'unknown'}`;
+      throw new Error(`trusted container command failed (${outcome})`);
+    }
   } finally {
     closeSync(fd);
   }
@@ -118,7 +126,9 @@ async function main() {
   chmodSync(path.join(work, 'result'), 0o777);
   try {
     // Build trusted tooling before placing the applicant's ZIP anywhere in the worker workspace.
+    console.log('Building trusted PSPDEV worker image.');
     await runQuiet('docker', ['build', '--pull', '--file', 'worker/Dockerfile', '--tag', imageTag, 'worker'], dockerLog, work);
+    console.log('Downloading private submission ZIP to the ephemeral runner.');
     await downloadToFile(job.inputUrl, inputPath);
 
     const args = [
@@ -132,9 +142,10 @@ async function main() {
       imageTag,
       '/bin/sh', '/src/worker/build-submission.sh', '/work/input.zip', '/work',
     ];
+    console.log('Running isolated offline build container.');
     try {
       await runQuiet('docker', args, dockerLog, work);
-    } catch {
+    } catch (error) {
       const marker = path.join(work, 'failure-code');
       if (existsSync(marker)) {
         const candidate = readFileSync(marker, 'utf8').trim();
@@ -143,10 +154,16 @@ async function main() {
           throw new Error(`submission ${candidate}; diagnostic output kept only on the ephemeral runner`);
         }
       }
-      throw new Error('isolated worker runtime failed; the submission will be retried after its lease expires');
+      const outcome = error instanceof Error
+        ? error.message.match(/^trusted container command (?:failed|could not start) \((exit \d+|signal [A-Z0-9]+|[A-Z0-9_]{1,24})\)$/)?.[1]
+        : null;
+      const detail = outcome ? ` (${outcome})` : '';
+      throw new Error(`isolated worker runtime failed during Docker run${detail}; the submission will be retried after its lease expires`);
     }
 
+    console.log('Validating generated PBP output.');
     const bytes = validateOutput(resultPath);
+    console.log('Uploading private PBP result.');
     const uploadResponse = await fetch(job.outputUrl, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/octet-stream' },
